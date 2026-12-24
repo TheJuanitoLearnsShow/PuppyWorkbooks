@@ -1,0 +1,1 @@
+#attachment:1bc-main-flow-integration.xml using the knownledge from the integration.xsd and mapping.xsd schemas, build this integration to acomplish the task in the comments section of Integration\1bc\1bc-main-flow-integration.xml
