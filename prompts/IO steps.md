@@ -54,3 +54,18 @@ Add a new integration step (RunIntegration) to allow calling another integration
 ===================
 
 Add new step (ForEach) that yields input rows from a PowerFX table from the current input row. For example, if there was a mapping step that assigned a powerfx table to FieldB then this new step would allow the steps within the ForEach section to run per every row in  FieldB. Alternatively, it could call another integration in another file and pass that table as the input to the other in-memory input (you may need to adjust the memory input provider to support getting collection of InputRows as inputs). The new step is basically a for each loop. 
+
+
+
+==========
+Providers should not be separated into Input and Output providers. Instead, a "provider" step should be able to take input rows (even a dumy row if it is the first step in the integration) and output rows. CSV and JSON providers might be tricky as there is a difference between reading a file and wrriting a file. For those, the reading and wrtigin can still be separate classes, but implementing the same common "IExternalDataStep" that takes in one IntegrationRecord row (or null) and yields multiple IntegrationRecord to the integration stream. 
+
+For file based data providers, such as CSV, have the two exisitng separate classes implement IExternalDataStep. In th eoutput case, it can still yield the output stats but under the new signature.
+
+NO THIS IS NOT GOING TO WORJ BECASUE OF THE BULK INOUT OF ROWS (I.E. A CSV FILE getting 1K rows to write as inout, unless we write one line at the time and close the output when the whole integration ends)
+
+
+public interface IExternalDataStep : IAsyncDisposable
+{
+    IAsyncEnumerable<IntegrationRecord> ReadAsync(IntegrationRecord? input = null, CancellationToken cancellationToken = default);
+}
