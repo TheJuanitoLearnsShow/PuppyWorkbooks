@@ -88,8 +88,15 @@ public sealed class IntegrationRunner
             long read = 0, written = 0, excluded = 0;
             IntegrationRecord? final = null;
             var finalRecordsByGroup = new Dictionary<string, IntegrationRecord>(StringComparer.OrdinalIgnoreCase);
+            var sortQueues = new Dictionary<int, List<PendingSortRecord>>();
             var isDebug = _options.Debug;
             var debugRows = isDebug ? new List<IntegrationDebugRow>() : null;
+
+            foreach (var sortStep in definition.Steps.OfType<SortStep>())
+            {
+                if (string.IsNullOrWhiteSpace(sortStep.Field))
+                    throw new InvalidOperationException($"Sort '{sortStep.Id}' requires a Field attribute.");
+            }
 
             if (inputProvider is not null)
                 await ProcessTopLevelInput(inputProvider);
@@ -104,6 +111,7 @@ public sealed class IntegrationRunner
                 await ProcessStepsAsync(0, initialRecord, rowDebug, initialRecord);
             }
 
+            await ProcessSortQueuesAsync();
             await ProcessDeferredOutput();
 
             return new IntegrationResult(read, written, excluded, final)
@@ -132,6 +140,36 @@ public sealed class IntegrationRunner
                         }
 
                         if (records.Count > 0) final = records[^1];
+                    }
+                }
+            }
+
+            async Task ProcessSortQueuesAsync()
+            {
+                while (sortQueues.Count > 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var queued = sortQueues.OrderBy(queue => queue.Key).First();
+                    sortQueues.Remove(queued.Key);
+                    var sortStep = (SortStep)definition.Steps[queued.Key];
+                    var records = queued.Value;
+                    var priorReduceSteps = GetReduceSteps(definition.Steps.Take(queued.Key)).ToList();
+                    if (priorReduceSteps.Count > 0)
+                    {
+                        records = records
+                            .GroupBy(item => GetPipelineGroupKey(priorReduceSteps, item.Record),
+                                StringComparer.OrdinalIgnoreCase)
+                            .Select(group => group.Last())
+                            .ToList();
+                    }
+
+                    foreach (var pending in ExecuteSortStep(sortStep, records))
+                    {
+                        var sortDebug = IntegrationDebugger.InitializeSortDebugStep(sortStep, isDebug,
+                            pending.Record);
+                        IntegrationDebugger.DebugWorksheetStep(sortDebug, pending.RowDebug);
+                        await ProcessStepsAsync(queued.Key + 1, pending.Record, pending.RowDebug,
+                            pending.SourceRecord);
                     }
                 }
             }
@@ -295,6 +333,16 @@ public sealed class IntegrationRunner
                         statesForStep[groupKey] = nextState;
                         IntegrationDebugger.DebugWorksheetStep(reduceDebug, rowDebug);
                         await ProcessStepsAsync(stepIndex + 1, reduceRecord, rowDebug, sourceRecord);
+                        break;
+
+                    case SortStep sort:
+                        if (!sortQueues.TryGetValue(stepIndex, out var sortRecords))
+                        {
+                            sortRecords = [];
+                            sortQueues[stepIndex] = sortRecords;
+                        }
+
+                        sortRecords.Add(new PendingSortRecord(record, rowDebug, sourceRecord));
                         break;
 
                     case SwitchStep @switch:
@@ -792,6 +840,40 @@ public sealed class IntegrationRunner
         return (recordResult, next, stepDebug);
     }
 
+    private static List<PendingSortRecord> ExecuteSortStep(SortStep step, List<PendingSortRecord> records)
+    {
+        foreach (var pending in records)
+        {
+            if (!TryGetSortValue(pending.Record, step.Field, out _))
+                throw new InvalidOperationException(
+                    $"Sort '{step.Id}' references missing field '{step.Field}'.");
+        }
+
+        var sorted = step.Descending
+            ? records.OrderByDescending(pending => GetSortValue(pending.Record, step.Field), SortValueComparer.Instance)
+            : records.OrderBy(pending => GetSortValue(pending.Record, step.Field), SortValueComparer.Instance);
+        return sorted.ToList();
+    }
+
+    private static object? GetSortValue(IntegrationRecord record, string fieldName)
+    {
+        TryGetSortValue(record, fieldName, out var value);
+        return value;
+    }
+
+    private static bool TryGetSortValue(IntegrationRecord record, string fieldName, out object? value)
+    {
+        foreach (var field in record.Values)
+        {
+            if (!string.Equals(field.Key, fieldName, StringComparison.OrdinalIgnoreCase)) continue;
+            value = field.Value;
+            return true;
+        }
+
+        value = null;
+        return false;
+    }
+
     private async Task<(List<IntegrationRecord> Records, bool Excluded, IntegrationStepDebug? Debug)> ExecuteSwitchStep(
         SwitchStep step,
         IntegrationRecord record,
@@ -962,5 +1044,63 @@ public sealed class IntegrationRunner
         }
 
         return ordered;
+    }
+
+    private sealed record PendingSortRecord(IntegrationRecord Record, IntegrationDebugRow? RowDebug,
+        IntegrationRecord SourceRecord);
+
+    private sealed class SortValueComparer : IComparer<object?>
+    {
+        public static SortValueComparer Instance { get; } = new();
+
+        public int Compare(object? x, object? y)
+        {
+            x = NormalizeJsonValue(x);
+            y = NormalizeJsonValue(y);
+            if (ReferenceEquals(x, y)) return 0;
+            if (x is null) return -1;
+            if (y is null) return 1;
+
+            if (TryGetNumericValue(x, out var numericX) && TryGetNumericValue(y, out var numericY))
+                return numericX.CompareTo(numericY);
+
+            if (x is string textX && y is string textY)
+                return StringComparer.OrdinalIgnoreCase.Compare(textX, textY);
+
+            if (x is IComparable comparable && x.GetType().IsInstanceOfType(y))
+                return comparable.CompareTo(y);
+
+            return StringComparer.OrdinalIgnoreCase.Compare(
+                Convert.ToString(x, CultureInfo.InvariantCulture),
+                Convert.ToString(y, CultureInfo.InvariantCulture));
+        }
+
+        private static object? NormalizeJsonValue(object? value)
+        {
+            if (value is not JsonElement json) return value;
+            return json.ValueKind switch
+            {
+                JsonValueKind.String => json.GetString(),
+                JsonValueKind.Number when json.TryGetDecimal(out var number) => number,
+                JsonValueKind.Number => json.GetDouble(),
+                JsonValueKind.True => true,
+                JsonValueKind.False => false,
+                JsonValueKind.Null => null,
+                _ => json.ToString()
+            };
+        }
+
+        private static bool TryGetNumericValue(object? value, out decimal numeric)
+        {
+            var text = value switch
+            {
+                string stringValue => stringValue,
+                IConvertible convertible when value is not bool =>
+                    Convert.ToString(convertible, CultureInfo.InvariantCulture),
+                _ => null
+            };
+            return decimal.TryParse(text, NumberStyles.Float | NumberStyles.AllowThousands,
+                CultureInfo.InvariantCulture, out numeric);
+        }
     }
 }

@@ -5,6 +5,7 @@ using PuppyWorkbooks.Integration.Models.Output;
 namespace PuppyWorkbooks.Integration.Models;
 
 [XmlInclude(typeof(MapStep)), XmlInclude(typeof(FilterStep)), XmlInclude(typeof(ReduceStep)),
+ XmlInclude(typeof(SortStep)),
  XmlInclude(typeof(SwitchStep)), XmlInclude(typeof(RunIntegrationStep)),
  XmlInclude(typeof(InputStep)), XmlInclude(typeof(OutputStep)),
  XmlInclude(typeof(CsvInputStep)), XmlInclude(typeof(JsonInputStep)), XmlInclude(typeof(XmlInputStep)),

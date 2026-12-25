@@ -88,6 +88,19 @@ public sealed class IntegrationDebugger
             : null;
     }
 
+    public static IntegrationStepDebug? InitializeSortDebugStep(SortStep step, bool isDebug,
+        IntegrationRecord record)
+    {
+        return isDebug
+            ? new IntegrationStepDebug
+            {
+                Id = step.Id,
+                StepType = "Sort",
+                Cells = new Dictionary<string, object?>(record.Values, StringComparer.OrdinalIgnoreCase)
+            }
+            : null;
+    }
+
     public static IntegrationStepDebug? InitializeSwitchStepDebug(SwitchStep step, bool isDebug,
         Dictionary<string, object?> values)
     {

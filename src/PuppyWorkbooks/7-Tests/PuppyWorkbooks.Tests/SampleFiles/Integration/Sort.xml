@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Integration Name="Sort">
+  <Steps>
+    <MemoryProvider Id="source" />
+    <Sort Id="sortByName" Field="Name" Descending="true" />
+    <MemoryProvider Id="sink" />
+  </Steps>
+</Integration>
