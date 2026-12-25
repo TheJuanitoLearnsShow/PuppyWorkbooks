@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using PuppyWorkbooks.Integration.Models;
 using PuppyWorkbooks.Integration.Models.Output;
@@ -11,6 +12,7 @@ public sealed class XmlOutputProvider : IOutputProvider
     private readonly XName _rootName;
     private readonly XName _recordName;
     private readonly List<XElement> _records = new();
+    private int _lineNumber;
 
     public XmlOutputProvider(string path, string? rootElement = null, string? recordElement = null)
     {
@@ -31,7 +33,21 @@ public sealed class XmlOutputProvider : IOutputProvider
         foreach (var pair in record.Values)
             element.Add(new XElement(pair.Key, FormatValue(pair.Value)));
         _records.Add(element);
-        return ValueTask.FromResult(OutputStatus.Success($"Record written to {_path}"));
+        _lineNumber++;
+        var status = OutputStatus.Success($"Record written to {_path}");
+        OutputStatusStorage.Set(this, status);
+        return ValueTask.FromResult(status);
+    }
+
+    public async IAsyncEnumerable<IntegrationRecord> IngestRowAsync(
+        IntegrationRecord? input = null,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        if (input is null)
+            yield break;
+
+        await WriteAsync(input, cancellationToken).ConfigureAwait(false);
+        yield return FileOutputRecord.WithLocation(input, _path, _lineNumber);
     }
 
     public async ValueTask DisposeAsync()

@@ -11,13 +11,13 @@ Alice,10
                 <MockData Name="ScenarioB" FilePath="SampleFiles/Input1.csv" />
             </MockDataSources>
         </CsvInput>
-        <HttpInput Id="step2" Endpoint="users">
+        <HttpProvider Id="step2" Endpoint="users">
             <MockData Name="Scenario1">
             [{"Id": 1}]
             </MockData>
             <MockCsv Name="Scenario2">
             [{"Id": 2}]
             </MockCsv>
-        </HttpInput>
+        </HttpProvider>
     </Steps>
 </Integration>

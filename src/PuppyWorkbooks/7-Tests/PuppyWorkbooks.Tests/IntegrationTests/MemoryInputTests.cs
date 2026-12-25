@@ -28,12 +28,12 @@ public sealed class MemoryInputTests
                 Name = "Test",
                 Steps = new List<IntegrationStep>
                 {
-                    new MemoryInputStep { Id = "source" },
+                    new MemoryProviderStep { Id = "source" },
                     new JsonOutputStep { Id = "sink", FilePath = tempFile }
                 }
             };
 
-            var runner = new IntegrationRunner( new IntegrationRunnerOptions()
+            var runner = new IntegrationRunner(new IntegrationRunnerOptions()
             {
                 InputData = json
             });
@@ -60,12 +60,12 @@ public sealed class MemoryInputTests
                 Name = "Test",
                 Steps = new List<IntegrationStep>
                 {
-                    new MemoryInputStep { Id = "source" },
+                    new MemoryProviderStep { Id = "source" },
                     new JsonOutputStep { Id = "sink", FilePath = tempFile }
                 }
             };
 
-            var runner = new IntegrationRunner( new IntegrationRunnerOptions()
+            var runner = new IntegrationRunner(new IntegrationRunnerOptions()
             {
                 InputData = json
             });
@@ -97,7 +97,7 @@ public sealed class MemoryInputTests
                 Name = "Test",
                 Steps = new List<IntegrationStep>
                 {
-                    new MemoryInputStep { Id = "source", Data = orders },
+                    new MemoryProviderStep { Id = "source", Data = orders },
                     new JsonOutputStep { Id = "sink", FilePath = tempFile }
                 }
             };
@@ -126,7 +126,7 @@ public sealed class MemoryInputTests
                 Name = "Test",
                 Steps = new List<IntegrationStep>
                 {
-                    new MemoryInputStep { Id = "source", Data = anonymous },
+                    new MemoryProviderStep { Id = "source", Data = anonymous },
                     new JsonOutputStep { Id = "sink", FilePath = tempFile }
                 }
             };
@@ -162,7 +162,7 @@ public sealed class MemoryInputTests
                 Name = "Test",
                 Steps = new List<IntegrationStep>
                 {
-                    new MemoryInputStep { Id = "source", Data = new[] { powerFxRecord1, powerFxRecord2 } },
+                    new MemoryProviderStep { Id = "source", Data = new[] { powerFxRecord1, powerFxRecord2 } },
                     new JsonOutputStep { Id = "sink", FilePath = tempFile }
                 }
             };
@@ -184,21 +184,21 @@ public sealed class MemoryInputTests
     {
         // 1. JSON string transforms to RecordValue
         var json = "{\"Name\": \"Puppy\", \"Count\": 3}";
-        var recordsFromJson = MemoryInputProvider.ToPowerFxRecords(json).ToList();
+        var recordsFromJson = MemoryProvider.ToPowerFxRecords(json).ToList();
         Assert.Single(recordsFromJson);
         Assert.IsAssignableFrom<RecordValue>(recordsFromJson[0]);
         Assert.Equal("Puppy", recordsFromJson[0].GetField("Name").ToObject());
 
         // 2. C# object transforms to RecordValue
         var poco = new SampleOrder { Id = 10, Amount = 25.5m };
-        var recordsFromPoco = MemoryInputProvider.ToPowerFxRecords(poco).ToList();
+        var recordsFromPoco = MemoryProvider.ToPowerFxRecords(poco).ToList();
         Assert.Single(recordsFromPoco);
         Assert.IsAssignableFrom<RecordValue>(recordsFromPoco[0]);
         Assert.Equal(10L, Convert.ToInt64(recordsFromPoco[0].GetField("Id").ToObject()));
 
         // 3. Native Power Fx record is preserved as RecordValue
         var nativeRecord = FormulaValue.NewRecordFromFields(new NamedValue("Key", FormulaValue.New("Value123")));
-        var recordsFromNative = MemoryInputProvider.ToPowerFxRecords(nativeRecord).ToList();
+        var recordsFromNative = MemoryProvider.ToPowerFxRecords(nativeRecord).ToList();
         Assert.Single(recordsFromNative);
         Assert.Same(nativeRecord, recordsFromNative[0]);
     }
@@ -221,7 +221,7 @@ public sealed class MemoryInputTests
                 Name = "Test",
                 Steps = new List<IntegrationStep>
                 {
-                    new MemoryInputStep { Id = "source", Data = data },
+                    new MemoryProviderStep { Id = "source", Data = data },
                     new FilterStep
                     {
                         Id = "filter",
@@ -266,7 +266,7 @@ public sealed class MemoryInputTests
     }
 
     [Fact]
-    public async Task CLI_LoadInputValues_And_ExecuteIntegration_WithMemoryInput()
+    public async Task CLI_LoadInputValues_And_ExecuteIntegration_WithMemoryProvider()
     {
         var directory = "./PuppyWorkbooks-" + Guid.NewGuid().ToString("N");
         Directory.CreateDirectory(directory);
@@ -279,7 +279,7 @@ public sealed class MemoryInputTests
         var xml = $@"<?xml version=""1.0"" encoding=""utf-8""?>
 <Integration Name=""CliMemoryTest"">
   <Steps>
-    <IOInput Id=""memInput"" Kind=""MemoryReader"" />
+    <MemoryProvider Id=""memInput"" />
     <IOOutput Id=""outSink"" Kind=""JsonWriter"" FilePath=""{outputJsonFile.Replace("\\", "/")}"" />
   </Steps>
 </Integration>";

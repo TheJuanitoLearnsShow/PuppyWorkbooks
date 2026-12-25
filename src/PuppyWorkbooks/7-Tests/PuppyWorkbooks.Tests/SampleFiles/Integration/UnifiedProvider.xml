@@ -1,0 +1,6 @@
+<Integration Name="UnifiedProvider">
+  <Steps>
+    <MemoryProvider Id="source" />
+    <MemoryProvider Id="sink" />
+  </Steps>
+</Integration>

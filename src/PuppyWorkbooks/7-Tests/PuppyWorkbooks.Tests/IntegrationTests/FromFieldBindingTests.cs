@@ -15,24 +15,23 @@ namespace PuppyWorkbooks.Tests.IntegrationTests;
 public sealed class FromFieldBindingTests
 {
     [Fact]
-    public async Task SqlOutput_BindsFieldAndConstantParametersToStoredProcedure()
+    public async Task SqlProvider_BindsFieldAndConstantParametersToStoredProcedure()
     {
         var connection = new RecordingDbConnection();
-        await using var provider = new SqlOutputProvider(connection, new SqlOutputStep
-        {
-            Query = "SaveOrder",
-            CommandType = SqlCommandType.StoredProcedure,
-            SqlParams =
+        await using var provider = new SqlProvider(connection, query: "SaveOrder",
+            commandType: SqlCommandType.StoredProcedure, parameters:
             [
                 new SqlParameterOption { Name = "OrderId", FromField = "Id" },
                 new SqlParameterOption { Name = "Mode", FromValue = "5" }
-            ]
-        });
+            ]);
 
-        await provider.WriteAsync(new IntegrationRecord(new Dictionary<string, object?>
+        var input = new IntegrationRecord(new Dictionary<string, object?>
         {
             ["Id"] = 42
-        }));
+        });
+        await foreach (var _ in provider.IngestRowAsync(input))
+        {
+        }
 
         var command = Assert.IsType<RecordingDbCommand>(connection.LastCommand);
         Assert.Equal("SaveOrder", command.CommandText);
@@ -42,38 +41,73 @@ public sealed class FromFieldBindingTests
     }
 
     [Fact]
+    public async Task SqlProvider_EmitsRowsFromResultSet()
+    {
+        var resultTable = new DataTable();
+        resultTable.Columns.Add("Id", typeof(int));
+        resultTable.Columns.Add("Name", typeof(string));
+        resultTable.Rows.Add(42, "Ada");
+        var connection = new RecordingDbConnection(resultTable);
+        await using var provider = new SqlProvider(connection, query: "SELECT Id, Name FROM Customers");
+        var input = new IntegrationRecord(new Dictionary<string, object?> { ["Request"] = true });
+        var rows = new List<IntegrationRecord>();
+
+        await foreach (var row in provider.IngestRowAsync(input))
+            rows.Add(row);
+
+        var output = Assert.Single(rows);
+        Assert.Equal(42, output["Id"]);
+        Assert.Equal("Ada", output["Name"]);
+    }
+
+    [Fact]
+    public async Task SqlProvider_PassesInputThroughWhenCommandHasNoResultSet()
+    {
+        var connection = new RecordingDbConnection();
+        await using var provider = new SqlProvider(connection, query: "UPDATE Customers SET Name = @Name");
+        var input = new IntegrationRecord(new Dictionary<string, object?> { ["Name"] = "Ada" });
+        var rows = new List<IntegrationRecord>();
+
+        await foreach (var row in provider.IngestRowAsync(input))
+            rows.Add(row);
+
+        Assert.Same(input, Assert.Single(rows));
+        Assert.Equal("UPDATE Customers SET Name = @Name", connection.LastCommand!.CommandText);
+    }
+
+    [Fact]
     public void FromFieldAttributes_RoundTripAndSerializeProperly()
     {
         var serializer = new IntegrationXmlSerializer();
         var xml = """
-            <?xml version="1.0" encoding="utf-8"?>
-            <Integration Name="FromFieldTest">
-              <HttpConfigurations>
-                <HttpConfiguration Name="Api" BaseUrlFromField="BaseUrlField" OAuthClientIdFromField="ClientIdField" OAuthClientSecretFromField="SecretField" OAuthScopeFromField="ScopeField" OAuthTokenUrlFromField="TokenUrlField" ClientCertificateThumbprintFromField="CertThumbprintField">
-                  <Headers>
-                    <Header Name="Authorization" ValueFromField="AuthHeaderField" />
-                  </Headers>
-                </HttpConfiguration>
-              </HttpConfigurations>
-              <Steps>
-                <CsvInput Id="csvIn" FilePathFromField="CsvInputPathField" />
-                <SqlInput Id="sqlIn" ConnectionStringFromField="ConnStrField" QueryFromField="QueryField" TableNameFromField="TableNameField" CommandType="StoredProcedure">
-                  <SqlParam Name="CustomerId" FromField="CustomerIdField" />
-                  <SqlParam Name="Status" FromValue="5" />
-                </SqlInput>
-                <HttpInput Id="httpIn" HttpConfiguration="Api" EndpointFromField="EndpointField" JsonPathFromField="JsonPathField" />
-                <JsonInput Id="jsonIn" FilePathFromField="JsonInputPathField" JsonPathFromField="JsonPathField" />
-                <XmlInput Id="xmlIn" FilePathFromField="XmlInputPathField" XmlItemElementFromField="ItemElemField" />
-                <CsvOutput Id="csvOut" FilePathFromField="CsvOutputPathField" />
-                <SqlOutput Id="sqlOut" ConnectionStringFromField="ConnStrField" TableNameFromField="TableNameField" QueryFromField="QueryField" CommandType="StoredProcedure">
-                  <SqlParam Name="CustomerId" FromField="CustomerIdField" />
-                </SqlOutput>
-                <HttpOutput Id="httpOut" HttpConfiguration="Api" EndpointFromField="EndpointField" />
-                <JsonOutput Id="jsonOut" FilePathFromField="JsonOutputPathField" />
-                <XmlOutput Id="xmlOut" FilePathFromField="XmlOutputPathField" XmlRootElementFromField="RootElemField" XmlRecordElementFromField="RecordElemField" />
-              </Steps>
-            </Integration>
-            """;
+                  <?xml version="1.0" encoding="utf-8"?>
+                  <Integration Name="FromFieldTest">
+                    <HttpConfigurations>
+                      <HttpConfiguration Name="Api" BaseUrlFromField="BaseUrlField" OAuthClientIdFromField="ClientIdField" OAuthClientSecretFromField="SecretField" OAuthScopeFromField="ScopeField" OAuthTokenUrlFromField="TokenUrlField" ClientCertificateThumbprintFromField="CertThumbprintField">
+                        <Headers>
+                          <Header Name="Authorization" ValueFromField="AuthHeaderField" />
+                        </Headers>
+                      </HttpConfiguration>
+                    </HttpConfigurations>
+                    <Steps>
+                      <CsvInput Id="csvIn" FilePathFromField="CsvInputPathField" />
+                      <SqlProvider Id="sqlIn" ConnectionStringFromField="ConnStrField" QueryFromField="QueryField" TableNameFromField="TableNameField" CommandType="StoredProcedure">
+                        <SqlParam Name="CustomerId" FromField="CustomerIdField" />
+                        <SqlParam Name="Status" FromValue="5" />
+                      </SqlProvider>
+                      <HttpProvider Id="httpIn" HttpConfiguration="Api" EndpointFromField="EndpointField" JsonPathFromField="JsonPathField" />
+                      <JsonInput Id="jsonIn" FilePathFromField="JsonInputPathField" JsonPathFromField="JsonPathField" />
+                      <XmlInput Id="xmlIn" FilePathFromField="XmlInputPathField" XmlItemElementFromField="ItemElemField" />
+                      <CsvOutput Id="csvOut" FilePathFromField="CsvOutputPathField" />
+                      <SqlProvider Id="sqlOut" ConnectionStringFromField="ConnStrField" TableNameFromField="TableNameField" QueryFromField="QueryField" CommandType="StoredProcedure">
+                        <SqlParam Name="CustomerId" FromField="CustomerIdField" />
+                      </SqlProvider>
+                      <HttpProvider Id="httpOut" HttpConfiguration="Api" EndpointFromField="EndpointField" HttpMethod="POST" />
+                      <JsonOutput Id="jsonOut" FilePathFromField="JsonOutputPathField" />
+                      <XmlOutput Id="xmlOut" FilePathFromField="XmlOutputPathField" XmlRootElementFromField="RootElemField" XmlRecordElementFromField="RecordElemField" />
+                    </Steps>
+                  </Integration>
+                  """;
 
         var definition = serializer.Deserialize(xml);
         Assert.NotNull(definition);
@@ -91,7 +125,7 @@ public sealed class FromFieldBindingTests
         var csvIn = Assert.IsType<CsvInputStep>(steps[0]);
         Assert.Equal("CsvInputPathField", csvIn.FilePathFromField);
 
-        var sqlIn = Assert.IsType<SqlInputStep>(steps[1]);
+        var sqlIn = Assert.IsType<SqlProviderStep>(steps[1]);
         Assert.Equal("ConnStrField", sqlIn.ConnectionStringFromField);
         Assert.Equal("QueryField", sqlIn.QueryFromField);
         Assert.Equal("TableNameField", sqlIn.TableNameFromField);
@@ -99,7 +133,7 @@ public sealed class FromFieldBindingTests
         Assert.Equal("CustomerIdField", sqlIn.SqlParams[0].FromField);
         Assert.Equal("5", sqlIn.SqlParams[1].FromValue);
 
-        var httpIn = Assert.IsType<HttpInputStep>(steps[2]);
+        var httpIn = Assert.IsType<HttpProviderStep>(steps[2]);
         Assert.Equal("EndpointField", httpIn.EndpointFromField);
         Assert.Equal("JsonPathField", httpIn.JsonPathFromField);
 
@@ -114,14 +148,14 @@ public sealed class FromFieldBindingTests
         var csvOut = Assert.IsType<CsvOutputStep>(steps[5]);
         Assert.Equal("CsvOutputPathField", csvOut.FilePathFromField);
 
-        var sqlOut = Assert.IsType<SqlOutputStep>(steps[6]);
+        var sqlOut = Assert.IsType<SqlProviderStep>(steps[6]);
         Assert.Equal("ConnStrField", sqlOut.ConnectionStringFromField);
         Assert.Equal("TableNameField", sqlOut.TableNameFromField);
         Assert.Equal("QueryField", sqlOut.QueryFromField);
         Assert.Equal(SqlCommandType.StoredProcedure, sqlOut.CommandType);
         Assert.Equal("CustomerIdField", Assert.Single(sqlOut.SqlParams).FromField);
 
-        var httpOut = Assert.IsType<HttpOutputStep>(steps[7]);
+        var httpOut = Assert.IsType<HttpProviderStep>(steps[7]);
         Assert.Equal("EndpointField", httpOut.EndpointFromField);
 
         var jsonOut = Assert.IsType<JsonOutputStep>(steps[8]);
@@ -171,16 +205,17 @@ public sealed class FromFieldBindingTests
 
         try
         {
-            await File.WriteAllTextAsync(inputCsvPath, $"Id,Name,XmlPath{Environment.NewLine}101,First,{outputXmlPath}{Environment.NewLine}102,Second,{outputXmlPath}");
+            await File.WriteAllTextAsync(inputCsvPath,
+                $"Id,Name,XmlPath{Environment.NewLine}101,First,{outputXmlPath}{Environment.NewLine}102,Second,{outputXmlPath}");
 
             var xml = $"""
-                <Integration Name="XmlFromFieldTest">
-                  <Steps>
-                    <CsvInput Id="csvIn" FilePath="{inputCsvPath.Replace('\\', '/')}" />
-                    <XmlOutput Id="xml" FilePathFromField="XmlPath" XmlRootElement="Items" XmlRecordElement="Item" />
-                  </Steps>
-                </Integration>
-                """;
+                       <Integration Name="XmlFromFieldTest">
+                         <Steps>
+                           <CsvInput Id="csvIn" FilePath="{inputCsvPath.Replace('\\', '/')}" />
+                           <XmlOutput Id="xml" FilePathFromField="XmlPath" XmlRootElement="Items" XmlRecordElement="Item" />
+                         </Steps>
+                       </Integration>
+                       """;
 
             var definition = new IntegrationXmlSerializer().Deserialize(xml);
             var result = await new IntegrationRunner().RunAsync(definition);
@@ -215,17 +250,18 @@ public sealed class FromFieldBindingTests
 
         try
         {
-            await File.WriteAllTextAsync(inputCsvPath, $"Id,Name,CsvTarget,JsonTarget{Environment.NewLine}1,Alpha,{outputCsvPath},{outputJsonPath}{Environment.NewLine}2,Beta,{outputCsvPath},{outputJsonPath}");
+            await File.WriteAllTextAsync(inputCsvPath,
+                $"Id,Name,CsvTarget,JsonTarget{Environment.NewLine}1,Alpha,{outputCsvPath},{outputJsonPath}{Environment.NewLine}2,Beta,{outputCsvPath},{outputJsonPath}");
 
             var xml = $"""
-                <Integration Name="OutputFromFieldTest">
-                  <Steps>
-                    <CsvInput Id="csvIn" FilePath="{inputCsvPath.Replace('\\', '/')}" />
-                    <CsvOutput Id="csvOut" FilePathFromField="CsvTarget" />
-                    <JsonOutput Id="jsonOut" FilePathFromField="JsonTarget" />
-                  </Steps>
-                </Integration>
-                """;
+                       <Integration Name="OutputFromFieldTest">
+                         <Steps>
+                           <CsvInput Id="csvIn" FilePath="{inputCsvPath.Replace('\\', '/')}" />
+                           <CsvOutput Id="csvOut" FilePathFromField="CsvTarget" />
+                           <JsonOutput Id="jsonOut" FilePathFromField="JsonTarget" />
+                         </Steps>
+                       </Integration>
+                       """;
 
             var definition = new IntegrationXmlSerializer().Deserialize(xml);
             var result = await new IntegrationRunner().RunAsync(definition);
@@ -251,7 +287,7 @@ public sealed class FromFieldBindingTests
     }
 
     [Fact]
-    public async Task HttpOutput_And_HttpConfiguration_InjectsValuesFromInputRow()
+    public async Task HttpProvider_And_HttpConfiguration_InjectsValuesFromInputRow()
     {
         var handler = new TestHttpHandler();
         var tempDir = Path.Combine(Path.GetTempPath(), "PuppyWorkbooksTest_" + Guid.NewGuid().ToString("N"));
@@ -260,23 +296,24 @@ public sealed class FromFieldBindingTests
 
         try
         {
-            await File.WriteAllTextAsync(inputCsvPath, $"Id,Name,BaseUrlField,EndpointField,TokenField{Environment.NewLine}1,Ada,https://test.local/v1/,upload-user,Bearer Token123{Environment.NewLine}2,Bob,https://test.local/v1/,upload-user,Bearer Token456");
+            await File.WriteAllTextAsync(inputCsvPath,
+                $"Id,Name,BaseUrlField,EndpointField,TokenField{Environment.NewLine}1,Ada,https://test.local/v1/,upload-user,Bearer Token123{Environment.NewLine}2,Bob,https://test.local/v1/,upload-user,Bearer Token456");
 
             var xml = $"""
-                <Integration Name="HttpFromFieldTest">
-                  <HttpConfigurations>
-                    <HttpConfiguration Name="DynamicApi" BaseUrlFromField="BaseUrlField" HttpClientName="test-client">
-                      <Headers>
-                        <Header Name="Authorization" ValueFromField="TokenField" />
-                      </Headers>
-                    </HttpConfiguration>
-                  </HttpConfigurations>
-                  <Steps>
-                    <CsvInput Id="csvIn" FilePath="{inputCsvPath.Replace('\\', '/')}" />
-                    <HttpOutput Id="httpOut" HttpConfiguration="DynamicApi" EndpointFromField="EndpointField" PayloadFormat="Json" />
-                  </Steps>
-                </Integration>
-                """;
+                       <Integration Name="HttpFromFieldTest">
+                         <HttpConfigurations>
+                           <HttpConfiguration Name="DynamicApi" BaseUrlFromField="BaseUrlField" HttpClientName="test-client">
+                             <Headers>
+                               <Header Name="Authorization" ValueFromField="TokenField" />
+                             </Headers>
+                           </HttpConfiguration>
+                         </HttpConfigurations>
+                         <Steps>
+                           <CsvInput Id="csvIn" FilePath="{inputCsvPath.Replace('\\', '/')}" />
+                           <HttpProvider Id="httpOut" HttpConfiguration="DynamicApi" EndpointFromField="EndpointField" HttpMethod="POST" PayloadFormat="Json" />
+                         </Steps>
+                       </Integration>
+                       """;
 
             var definition = new IntegrationXmlSerializer().Deserialize(xml);
             var runner = new IntegrationRunner(new IntegrationRunnerOptions
@@ -316,19 +353,20 @@ public sealed class FromFieldBindingTests
 
         try
         {
-            await File.WriteAllTextAsync(parentCsvPath, $"ParentId,ChildFile{Environment.NewLine}P1,{childCsvPath1}{Environment.NewLine}P2,{childCsvPath2}");
+            await File.WriteAllTextAsync(parentCsvPath,
+                $"ParentId,ChildFile{Environment.NewLine}P1,{childCsvPath1}{Environment.NewLine}P2,{childCsvPath2}");
             await File.WriteAllTextAsync(childCsvPath1, $"ChildVal{Environment.NewLine}C1-A{Environment.NewLine}C1-B");
             await File.WriteAllTextAsync(childCsvPath2, $"ChildVal{Environment.NewLine}C2-A");
 
             var xml = $"""
-                <Integration Name="ChildInputTest">
-                  <Steps>
-                    <CsvInput Id="parentIn" FilePath="{parentCsvPath.Replace('\\', '/')}" />
-                    <CsvInput Id="childIn" FilePathFromField="ChildFile" />
-                    <CsvOutput Id="sink" FilePath="{outputCsvPath.Replace('\\', '/')}" />
-                  </Steps>
-                </Integration>
-                """;
+                       <Integration Name="ChildInputTest">
+                         <Steps>
+                           <CsvInput Id="parentIn" FilePath="{parentCsvPath.Replace('\\', '/')}" />
+                           <CsvInput Id="childIn" FilePathFromField="ChildFile" />
+                           <CsvOutput Id="sink" FilePath="{outputCsvPath.Replace('\\', '/')}" />
+                         </Steps>
+                       </Integration>
+                       """;
 
             var definition = new IntegrationXmlSerializer().Deserialize(xml);
             var result = await new IntegrationRunner().RunAsync(definition);
@@ -353,34 +391,34 @@ public sealed class FromFieldBindingTests
     {
         var schemaPath = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration", "Integration.xsd");
         var xml = """
-            <?xml version="1.0" encoding="utf-8"?>
-            <Integration Name="FromFieldSchemaValidationTest">
-              <HttpConfigurations>
-                <HttpConfiguration Name="Api" BaseUrlFromField="BaseUrlField" OAuthClientIdFromField="ClientIdField" OAuthClientSecretFromField="SecretField" OAuthScopeFromField="ScopeField" OAuthTokenUrlFromField="TokenUrlField" ClientCertificateThumbprintFromField="CertThumbprintField">
-                  <Headers>
-                    <Header Name="Authorization" ValueFromField="AuthHeaderField" />
-                  </Headers>
-                </HttpConfiguration>
-              </HttpConfigurations>
-              <Steps>
-                <CsvInput Id="csvIn" FilePathFromField="CsvInputPathField" />
-                <SqlInput Id="sqlIn" ConnectionStringFromField="ConnStrField" QueryFromField="QueryField" TableNameFromField="TableNameField" CommandType="StoredProcedure">
-                  <SqlParam Name="CustomerId" FromField="CustomerIdField" />
-                  <SqlParam Name="Status" FromValue="5" />
-                </SqlInput>
-                <HttpInput Id="httpIn" HttpConfiguration="Api" EndpointFromField="EndpointField" JsonPathFromField="JsonPathField" />
-                <JsonInput Id="jsonIn" FilePathFromField="JsonInputPathField" JsonPathFromField="JsonPathField" />
-                <XmlInput Id="xmlIn" FilePathFromField="XmlInputPathField" XmlItemElementFromField="ItemElemField" />
-                <CsvOutput Id="csvOut" FilePathFromField="CsvOutputPathField" />
-                <SqlOutput Id="sqlOut" ConnectionStringFromField="ConnStrField" TableNameFromField="TableNameField" QueryFromField="QueryField" CommandType="Text">
-                  <SqlParam Name="CustomerId" FromField="CustomerIdField" />
-                </SqlOutput>
-                <HttpOutput Id="httpOut" HttpConfiguration="Api" EndpointFromField="EndpointField" />
-                <JsonOutput Id="jsonOut" FilePathFromField="JsonOutputPathField" />
-                <XmlOutput Id="xmlOut" FilePathFromField="XmlOutputPathField" XmlRootElementFromField="RootElemField" XmlRecordElementFromField="RecordElemField" />
-              </Steps>
-            </Integration>
-            """;
+                  <?xml version="1.0" encoding="utf-8"?>
+                  <Integration Name="FromFieldSchemaValidationTest">
+                    <HttpConfigurations>
+                      <HttpConfiguration Name="Api" BaseUrlFromField="BaseUrlField" OAuthClientIdFromField="ClientIdField" OAuthClientSecretFromField="SecretField" OAuthScopeFromField="ScopeField" OAuthTokenUrlFromField="TokenUrlField" ClientCertificateThumbprintFromField="CertThumbprintField">
+                        <Headers>
+                          <Header Name="Authorization" ValueFromField="AuthHeaderField" />
+                        </Headers>
+                      </HttpConfiguration>
+                    </HttpConfigurations>
+                    <Steps>
+                      <CsvInput Id="csvIn" FilePathFromField="CsvInputPathField" />
+                      <SqlProvider Id="sqlIn" ConnectionStringFromField="ConnStrField" QueryFromField="QueryField" TableNameFromField="TableNameField" CommandType="StoredProcedure">
+                        <SqlParam Name="CustomerId" FromField="CustomerIdField" />
+                        <SqlParam Name="Status" FromValue="5" />
+                      </SqlProvider>
+                      <HttpProvider Id="httpIn" HttpConfiguration="Api" EndpointFromField="EndpointField" JsonPathFromField="JsonPathField" />
+                      <JsonInput Id="jsonIn" FilePathFromField="JsonInputPathField" JsonPathFromField="JsonPathField" />
+                      <XmlInput Id="xmlIn" FilePathFromField="XmlInputPathField" XmlItemElementFromField="ItemElemField" />
+                      <CsvOutput Id="csvOut" FilePathFromField="CsvOutputPathField" />
+                      <SqlProvider Id="sqlOut" ConnectionStringFromField="ConnStrField" TableNameFromField="TableNameField" QueryFromField="QueryField" CommandType="Text">
+                        <SqlParam Name="CustomerId" FromField="CustomerIdField" />
+                      </SqlProvider>
+                      <HttpProvider Id="httpOut" HttpConfiguration="Api" EndpointFromField="EndpointField" HttpMethod="POST" />
+                      <JsonOutput Id="jsonOut" FilePathFromField="JsonOutputPathField" />
+                      <XmlOutput Id="xmlOut" FilePathFromField="XmlOutputPathField" XmlRootElementFromField="RootElemField" XmlRecordElementFromField="RecordElemField" />
+                    </Steps>
+                  </Integration>
+                  """;
 
         var schemas = new System.Xml.Schema.XmlSchemaSet();
         schemas.Add(null, schemaPath);
@@ -405,7 +443,9 @@ public sealed class FromFieldBindingTests
 
         using var stringReader = new StringReader(xml);
         using var reader = System.Xml.XmlReader.Create(stringReader, settings);
-        while (reader.Read()) { }
+        while (reader.Read())
+        {
+        }
 
         Assert.Empty(errors);
     }
@@ -422,16 +462,17 @@ public sealed class FromFieldBindingTests
             await File.WriteAllTextAsync(inputCsvPath, $"Id,Name{Environment.NewLine}1,Test");
 
             var xml = $"""
-                <Integration Name="MissingFieldTest">
-                  <Steps>
-                    <CsvInput Id="csvIn" FilePath="{inputCsvPath.Replace('\\', '/')}" />
-                    <XmlOutput Id="xml" FilePathFromField="NonExistentField" XmlRootElement="Items" XmlRecordElement="Item" />
-                  </Steps>
-                </Integration>
-                """;
+                       <Integration Name="MissingFieldTest">
+                         <Steps>
+                           <CsvInput Id="csvIn" FilePath="{inputCsvPath.Replace('\\', '/')}" />
+                           <XmlOutput Id="xml" FilePathFromField="NonExistentField" XmlRootElement="Items" XmlRecordElement="Item" />
+                         </Steps>
+                       </Integration>
+                       """;
 
             var definition = new IntegrationXmlSerializer().Deserialize(xml);
-            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => new IntegrationRunner().RunAsync(definition));
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                new IntegrationRunner().RunAsync(definition));
             Assert.Contains("NonExistentField", ex.Message);
         }
         finally
@@ -453,7 +494,8 @@ public sealed class FromFieldBindingTests
     {
         public List<(Uri Uri, string? AuthHeader, string Body)> SentRequests { get; } = [];
 
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
+            CancellationToken cancellationToken)
         {
             var body = request.Content is not null ? await request.Content.ReadAsStringAsync(cancellationToken) : null;
             var auth = request.Headers.TryGetValues("Authorization", out var values) ? string.Join(",", values) : null;
@@ -466,17 +508,29 @@ public sealed class FromFieldBindingTests
     {
         private ConnectionState _state;
 
+        public RecordingDbConnection(DataTable? resultTable = null)
+        {
+            ResultTable = resultTable ?? new DataTable();
+        }
+
         public RecordingDbCommand? LastCommand { get; private set; }
+        public DataTable ResultTable { get; }
+
         [System.Diagnostics.CodeAnalysis.AllowNull]
         public override string ConnectionString { get; set; } = string.Empty;
+
         public override string Database => "test";
         public override string DataSource => "test";
         public override string ServerVersion => "1";
         public override ConnectionState State => _state;
 
-        public override void ChangeDatabase(string databaseName) { }
+        public override void ChangeDatabase(string databaseName)
+        {
+        }
+
         public override void Close() => _state = ConnectionState.Closed;
         public override void Open() => _state = ConnectionState.Open;
+
         protected override DbTransaction BeginDbTransaction(IsolationLevel isolationLevel) =>
             throw new NotSupportedException();
 
@@ -493,6 +547,7 @@ public sealed class FromFieldBindingTests
 
         [System.Diagnostics.CodeAnalysis.AllowNull]
         public override string CommandText { get; set; } = string.Empty;
+
         public override int CommandTimeout { get; set; }
         public override CommandType CommandType { get; set; }
         public override bool DesignTimeVisible { get; set; }
@@ -501,13 +556,21 @@ public sealed class FromFieldBindingTests
         protected override DbParameterCollection DbParameterCollection => _parameters;
         protected override DbTransaction? DbTransaction { get; set; }
 
-        public override void Cancel() { }
+        public override void Cancel()
+        {
+        }
+
         public override int ExecuteNonQuery() => 1;
         public override object? ExecuteScalar() => null;
-        public override void Prepare() { }
+
+        public override void Prepare()
+        {
+        }
+
         protected override DbParameter CreateDbParameter() => new RecordingDbParameter();
+
         protected override DbDataReader ExecuteDbDataReader(CommandBehavior behavior) =>
-            throw new NotSupportedException();
+            ((RecordingDbConnection)DbConnection!).ResultTable.CreateDataReader();
     }
 
     private sealed class RecordingDbParameter : DbParameter
@@ -515,14 +578,20 @@ public sealed class FromFieldBindingTests
         public override DbType DbType { get; set; }
         public override ParameterDirection Direction { get; set; } = ParameterDirection.Input;
         public override bool IsNullable { get; set; }
+
         [System.Diagnostics.CodeAnalysis.AllowNull]
         public override string ParameterName { get; set; } = string.Empty;
+
         [System.Diagnostics.CodeAnalysis.AllowNull]
         public override string SourceColumn { get; set; } = string.Empty;
+
         public override object? Value { get; set; }
         public override bool SourceColumnNullMapping { get; set; }
         public override int Size { get; set; }
-        public override void ResetDbType() { }
+
+        public override void ResetDbType()
+        {
+        }
     }
 
     private sealed class RecordingDbParameterCollection : DbParameterCollection
@@ -531,23 +600,28 @@ public sealed class FromFieldBindingTests
 
         public override int Count => _parameters.Count;
         public override object SyncRoot => ((ICollection)_parameters).SyncRoot;
+
         public override int Add(object value)
         {
             _parameters.Add((DbParameter)value);
             return _parameters.Count - 1;
         }
+
         public override void AddRange(Array values)
         {
             foreach (var value in values) Add(value!);
         }
+
         public override void Clear() => _parameters.Clear();
         public override bool Contains(object value) => _parameters.Contains((DbParameter)value);
         public override bool Contains(string value) => IndexOf(value) >= 0;
         public override void CopyTo(Array array, int index) => ((ICollection)_parameters).CopyTo(array, index);
         public override IEnumerator GetEnumerator() => _parameters.GetEnumerator();
         public override int IndexOf(object value) => _parameters.IndexOf((DbParameter)value);
+
         public override int IndexOf(string parameterName) =>
             _parameters.FindIndex(parameter => parameter.ParameterName == parameterName);
+
         public override void Insert(int index, object value) => _parameters.Insert(index, (DbParameter)value);
         public override void Remove(object value) => _parameters.Remove((DbParameter)value);
         public override void RemoveAt(int index) => _parameters.RemoveAt(index);
@@ -555,6 +629,7 @@ public sealed class FromFieldBindingTests
         protected override DbParameter GetParameter(int index) => _parameters[index];
         protected override DbParameter GetParameter(string parameterName) => _parameters[IndexOf(parameterName)];
         protected override void SetParameter(int index, DbParameter value) => _parameters[index] = value;
+
         protected override void SetParameter(string parameterName, DbParameter value)
         {
             var index = IndexOf(parameterName);

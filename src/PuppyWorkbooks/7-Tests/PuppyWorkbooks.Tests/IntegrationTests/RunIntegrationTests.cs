@@ -7,23 +7,23 @@ namespace PuppyWorkbooks.Tests.IntegrationTests;
 public sealed class RunIntegrationTests
 {
     [Fact]
-    public async Task RunIntegration_PassesCurrentRowToChildMemoryInput()
+    public async Task RunIntegration_PassesCurrentRowToChildMemoryProvider()
     {
         var directory = CreateTemporaryDirectory();
         try
         {
             await File.WriteAllTextAsync(Path.Combine(directory, "child.xml"), """
-                <Integration Name="Child">
-                  <Steps>
-                    <MemoryInput Id="source" />
-                    <MemoryOutput Id="sink" />
-                  </Steps>
-                </Integration>
-                """);
+                                                                               <Integration Name="Child">
+                                                                                 <Steps>
+                                                                                   <MemoryProvider Id="source" />
+                                                                                   <MemoryProvider Id="sink" />
+                                                                                 </Steps>
+                                                                               </Integration>
+                                                                               """);
             await File.WriteAllTextAsync(Path.Combine(directory, "parent.xml"), """
                 <Integration Name="Parent">
                   <Steps>
-                    <MemoryInput Id="source" />
+                    <MemoryProvider Id="source" />
                     <RunIntegration Id="child" FilePath="child.xml" />
                   </Steps>
                 </Integration>
@@ -49,23 +49,23 @@ public sealed class RunIntegrationTests
     }
 
     [Fact]
-    public async Task RunIntegration_PassesPowerFxTableFromSelectedFieldToChildMemoryInput()
+    public async Task RunIntegration_PassesPowerFxTableFromSelectedFieldToChildMemoryProvider()
     {
         var directory = CreateTemporaryDirectory();
         try
         {
             await File.WriteAllTextAsync(Path.Combine(directory, "child.xml"), """
-                <Integration Name="Child">
-                  <Steps>
-                    <MemoryInput Id="source" />
-                    <MemoryOutput Id="sink" />
-                  </Steps>
-                </Integration>
-                """);
+                                                                               <Integration Name="Child">
+                                                                                 <Steps>
+                                                                                   <MemoryProvider Id="source" />
+                                                                                   <MemoryProvider Id="sink" />
+                                                                                 </Steps>
+                                                                               </Integration>
+                                                                               """);
             await File.WriteAllTextAsync(Path.Combine(directory, "parent.xml"), """
                 <Integration Name="Parent">
                   <Steps>
-                    <MemoryInput Id="source" />
+                    <MemoryProvider Id="source" />
                     <Map Id="createTable">
                       <Worksheet>
                         <Cells>
@@ -97,7 +97,7 @@ public sealed class RunIntegrationTests
     }
 
     [Fact]
-    public async Task RunIntegration_IgnoresPassedDataWhenChildHasNoMemoryInput()
+    public async Task RunIntegration_PassesDataToTheChildFirstMemoryProvider()
     {
         var directory = CreateTemporaryDirectory();
         try
@@ -105,17 +105,17 @@ public sealed class RunIntegrationTests
             var childDataPath = Path.Combine(directory, "child-data.json").Replace('\\', '/');
             await File.WriteAllTextAsync(childDataPath, "[{\"ChildId\": 99}]");
             await File.WriteAllTextAsync(Path.Combine(directory, "child.xml"), $"""
-                <Integration Name="Child">
-                  <Steps>
-                    <JsonInput Id="source" FilePath="{childDataPath}" />
-                    <MemoryOutput Id="sink" />
-                  </Steps>
-                </Integration>
-                """);
+                                                                                <Integration Name="Child">
+                                                                                  <Steps>
+                                                                                    <JsonInput Id="source" FilePath="{childDataPath}" />
+                                                                                    <MemoryProvider Id="sink" />
+                                                                                  </Steps>
+                                                                                </Integration>
+                                                                                """);
             await File.WriteAllTextAsync(Path.Combine(directory, "parent.xml"), """
                 <Integration Name="Parent">
                   <Steps>
-                    <MemoryInput Id="source" />
+                    <MemoryProvider Id="source" />
                     <RunIntegration Id="child" FilePath="child.xml" />
                   </Steps>
                 </Integration>
@@ -129,9 +129,9 @@ public sealed class RunIntegrationTests
                 Action = childRows.Add
             }).RunAsync(definition);
 
-            var row = Assert.Single(childRows);
-            Assert.Equal(99L, Convert.ToInt64(row["ChildId"]));
-            Assert.Null(row["Id"]);
+            var rows = Assert.Single(childRows);
+            Assert.Equal(99L, Convert.ToInt64(rows["ChildId"]));
+            Assert.Equal(7L, Convert.ToInt64(rows["Id"]));
         }
         finally
         {

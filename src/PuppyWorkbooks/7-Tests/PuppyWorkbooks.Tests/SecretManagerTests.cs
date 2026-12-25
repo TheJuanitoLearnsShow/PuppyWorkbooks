@@ -17,9 +17,9 @@ public sealed class SecretManagerTests
             Secrets = [new EnvSecret { SecretName = "MySecret", EnvVarName = "TEST_SECRET" }]
         };
         var manager = new SecretManager(config);
-        
+
         var resolved = manager.Resolve("Value with {{ secrets.MySecret }}");
-        
+
         Assert.Equal("Value with secret_value", resolved);
     }
 
@@ -46,27 +46,25 @@ public sealed class SecretManagerTests
     </Map>
   </Steps>
 </Integration>";
-        
+
         var serializer = new IntegrationXmlSerializer();
         var definition = serializer.Deserialize(xml);
-        
+
         var mapStep = definition.Steps.OfType<MapStep>().First();
         Assert.Equal("resolved_value", mapStep.Worksheet.Cells.First().Formula);
     }
-    
+
     [Theory]
     [InlineData("MockSqlOutput.xml")]
     public void IntegrationSchema_TestSecretsInConnectionStrings(string fileName)
     {
-      Environment.SetEnvironmentVariable("TEST_SECRET", "secret_value");
-      var integrationXmlPath = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration", fileName);
-      
-      var serializer = new IntegrationXmlSerializer();
-      var definition = serializer.DeserializeFile(integrationXmlPath);
-      
-      var sqlInputStep = definition.Steps.OfType<SqlInputProviderOptions>().FirstOrDefault(s => s.Kind == InputKind.SqlReader);
-        
-      Assert.NotNull(sqlInputStep);
-      Assert.Equal("Server=secret_value;", sqlInputStep.ConnectionString);
+        Environment.SetEnvironmentVariable("TEST_SECRET", "secret_value");
+        var integrationXmlPath = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration", fileName);
+
+        var serializer = new IntegrationXmlSerializer();
+        var definition = serializer.DeserializeFile(integrationXmlPath);
+
+        var sqlInputStep = Assert.IsType<SqlProviderStep>(definition.Steps.First(step => step.Id == "input1"));
+        Assert.Equal("Server=secret_value;", sqlInputStep.ConnectionString);
     }
 }

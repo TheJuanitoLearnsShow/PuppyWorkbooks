@@ -36,6 +36,8 @@ public sealed class SchemaValidationTests
     [InlineData("HttpMockData.xml")]
     [InlineData("HttpMockDataFile.xml")]
     [InlineData("HttpProviders.xml")]
+    [InlineData("InputProviders.xml")]
+    [InlineData("OutputProviders.xml")]
     [InlineData("FileEnumerationTest/FileSystemInput.xml")]
     [InlineData("MockCsvFilePath.xml")]
     [InlineData("MockCsvInline.xml")]
@@ -52,6 +54,7 @@ public sealed class SchemaValidationTests
     [InlineData("Switch.xml")]
     [InlineData("TestIntegration.xml")]
     [InlineData("TestIntegrationWithFileReferences.xml")]
+    [InlineData("UnifiedProvider.xml")]
     public void IntegrationSchema_ValidatesAllIntegrationSamples(string fileName)
     {
         var schemaPath = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration", "Integration.xsd");
@@ -85,7 +88,9 @@ public sealed class SchemaValidationTests
         };
 
         using var reader = XmlReader.Create(xmlPath, settings);
-        while (reader.Read()) { }
+        while (reader.Read())
+        {
+        }
 
         Assert.Empty(errors);
     }

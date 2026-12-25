@@ -1,7 +1,7 @@
 # PuppyWorkbooks.Integration
 
-Integrations are XML documents containing an input, zero or more map/filter/reduce/switch steps,
-and one or more outputs. A worksheet's last non-empty cell is its result.
+Integrations are XML documents containing ordered external-data and transform steps.
+A worksheet's last non-empty cell is its result.
 
 ```xml
 <Integration Name="Customers">
@@ -27,6 +27,22 @@ and one or more outputs. A worksheet's last non-empty cell is its result.
 </Integration>
 ```
 
+SQL, HTTP, and memory providers each use one step type and implement the same
+row-in/rows-out contract. SQL executes a `Query` (or stored procedure) and emits
+result rows, or uses `TableName` to insert the incoming row. HTTP sends the incoming
+row when its method accepts a body and emits response rows; specify the method explicitly
+when it is not `GET`. Memory data can be supplied programmatically as a source, while an
+optional action can observe each row. File readers and writers remain separate steps.
+
+```xml
+<Integration Name="UnifiedProviders">
+  <Steps>
+    <HttpProvider Id="read" HttpConfiguration="customerApi" Endpoint="customers" HttpMethod="GET" JsonPath="$.items" />
+    <SqlProvider Id="archive" ConnectionString="..." TableName="Customers" />
+  </Steps>
+</Integration>
+```
+
 ```csharp
 var definition = new IntegrationXmlSerializer().DeserializeFile("integration.xml");
 var result = await new IntegrationRunner().RunAsync(definition);
@@ -44,11 +60,11 @@ The path is resolved relative to the integration file:
 `Path`, `File`, `Filename`, and `FileName` are also accepted as aliases for
 `FilePath`.
 
-The first input step supplies the initial rows. Any later input step runs once for
-each row reaching it, and each row it yields is merged with that incoming row; fields
-from the later input take precedence when names match. Input settings can interpolate
-incoming fields with `{{ input.FieldName }}`, for example
-`<SqlInput Id="details" ConnectionString="..."><Query>SELECT * FROM Details WHERE CustomerId = '{{ input.CustomerId }}'</Query></SqlInput>`.
+The pipeline starts with one empty row unless the first step is a file input. Every
+provider step then runs once per incoming row; returned fields are merged into that row,
+with provider values taking precedence on name collisions. Provider settings can
+interpolate incoming fields with `{{ input.FieldName }}`, for example
+`<SqlProvider Id="details" ConnectionString="..."><Query>SELECT * FROM Details WHERE CustomerId = '{{ input.CustomerId }}'</Query></SqlProvider>`.
 
 `ServiceBusInput` reads JSON-object messages from an Azure Service Bus topic subscription.
 Provide `ConnectionString`, `TopicName`, and `SubscriptionName` attributes; the connection
@@ -66,10 +82,10 @@ var runner = new IntegrationRunner(new IntegrationRunnerOptions
 });
 ```
 
-HTTP inputs and outputs can share a named configuration. Register its named clients in
-the host's dependency-injection container and provide `HttpClientFactory` to the runner.
-`HttpReader` selects object rows using `JsonPath`; `HttpWriter` sends each row as JSON,
-XML, or CSV.
+HTTP providers can use a named configuration. Register its named clients in the host's
+dependency-injection container and provide `HttpClientFactory` to the runner. `JsonPath`
+selects object rows from the response; `PayloadFormat` controls the body format for methods
+that accept a request body.
 
 ```xml
 <Integration Name="Customers">
@@ -81,8 +97,8 @@ XML, or CSV.
     </HttpConfiguration>
   </HttpConfigurations>
   <Steps>
-    <HttpInput Id="read" HttpConfiguration="customerApi" Endpoint="customers" JsonPath="$.items" />
-    <HttpOutput Id="write" HttpConfiguration="customerApi" Endpoint="archive" PayloadFormat="Xml" />
+    <HttpProvider Id="read" HttpConfiguration="customerApi" Endpoint="customers" HttpMethod="GET" JsonPath="$.items" />
+    <HttpProvider Id="write" HttpConfiguration="customerApi" Endpoint="archive" HttpMethod="POST" PayloadFormat="Xml" />
   </Steps>
 </Integration>
 ```
@@ -100,12 +116,17 @@ Filters keep records when their final value is `true`. Reduce worksheets receive
 and the current record, and their final value becomes the configured state field. When
 `GroupByField` (or `GroupBy`) is specified on a reduce step, reduction maintains a separate
 state per distinct value of that field, yielding one resulting row per distinct group value.
-Outputs add `<step-id>.Status`, `<step-id>.StatusMessage`, and
+Provider steps add `<step-id>.Status`, `<step-id>.StatusMessage`, and
 `<step-id>.AffectedRows` to the record yielded to subsequent steps.
+CSV, JSON, and XML file outputs also add `<step-id>.FilePath` and
+`<step-id>.LineNumber`, the one-based record ordinal within that output file (not a
+physical line number). Providers implement `IExternalDataStep`, accepting a row and
+yielding zero or more rows. File inputs and outputs also retain their reader/writer APIs.
 
 Switches evaluate their worksheet once per input record. Each branch names a boolean
 worksheet cell with `WorkCell`; branches whose cell is true run their nested steps in
-declaration order:
+declaration order. Unified providers inside a branch can emit multiple rows, each of
+which continues through the remaining branch steps and the outer pipeline:
 
 ```xml
 <Switch Id="choose">
@@ -120,9 +141,9 @@ declaration order:
 ```
 
 `RunIntegration` runs another integration once for each incoming row. It supplies the
-complete row to the child integration's first `MemoryInput`; set `FromField` to supply
-only a field value. A Power Fx table field is yielded by the memory input as one child
-row per table row. If the child has no memory input, it runs normally and the passed
+complete row to the child integration's first `MemoryProvider`; set `FromField` to supply
+only a field value. A Power Fx table field is yielded by the memory provider as one child
+row per table row. If the child has no memory provider, it runs normally and the passed
 data is ignored.
 
 ```xml

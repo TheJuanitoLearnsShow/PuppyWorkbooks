@@ -11,7 +11,7 @@ public sealed class IntegrationDebugger
         if (mapDebug is not null) rowDebug?.Steps.Add(mapDebug);
     }
 
-    public static void DebugOutputStep(IntegrationDebugRow? rowDebug, OutputStep output, IntegrationRecord record)
+    public static void DebugOutputStep(IntegrationDebugRow? rowDebug, IntegrationStep output, IntegrationRecord record)
     {
         var item = new IntegrationStepDebug
         {
@@ -22,7 +22,20 @@ public sealed class IntegrationDebugger
         rowDebug?.Steps.Add(item);
     }
 
-    public static void DebugInputStep(IntegrationDebugRow? rowDebug, InputStep inputStep, IntegrationRecord record)
+    public static void DebugExternalDataStep(IntegrationDebugRow? rowDebug, IntegrationStep step,
+        IntegrationRecord record)
+    {
+        var item = new IntegrationStepDebug
+        {
+            Id = step.Id,
+            StepType = step.GetType().Name.Replace("Step", string.Empty, StringComparison.Ordinal),
+            Cells = new Dictionary<string, object?>(record.Values, StringComparer.OrdinalIgnoreCase)
+        };
+        rowDebug?.Steps.Add(item);
+    }
+
+    public static void DebugInputStep(IntegrationDebugRow? rowDebug, IntegrationStep inputStep,
+        IntegrationRecord record)
     {
         var item = new IntegrationStepDebug
         {
@@ -33,7 +46,8 @@ public sealed class IntegrationDebugger
         rowDebug?.Steps.Add(item);
     }
 
-    public static IntegrationDebugRow? InitializeDebugRow(bool isDebug, IntegrationRecord sourceRecord, List<IntegrationDebugRow>? debugRows)
+    public static IntegrationDebugRow? InitializeDebugRow(bool isDebug, IntegrationRecord sourceRecord,
+        List<IntegrationDebugRow>? debugRows)
     {
         IntegrationDebugRow? rowDebug = null;
         if (isDebug)
@@ -48,7 +62,8 @@ public sealed class IntegrationDebugger
         return rowDebug;
     }
 
-    public static IntegrationStepDebug? InitializeFilterDebug(FilterStep step, bool isDebug, Dictionary<string, object?> values)
+    public static IntegrationStepDebug? InitializeFilterDebug(FilterStep step, bool isDebug,
+        Dictionary<string, object?> values)
     {
         return isDebug
             ? new IntegrationStepDebug
@@ -60,7 +75,8 @@ public sealed class IntegrationDebugger
             : null;
     }
 
-    public static IntegrationStepDebug? InitializeReduceDebugStep(ReduceStep step, bool isDebug, Dictionary<string, object?> values)
+    public static IntegrationStepDebug? InitializeReduceDebugStep(ReduceStep step, bool isDebug,
+        Dictionary<string, object?> values)
     {
         return isDebug
             ? new IntegrationStepDebug
@@ -72,7 +88,8 @@ public sealed class IntegrationDebugger
             : null;
     }
 
-    public static IntegrationStepDebug? InitializeSwitchStepDebug(SwitchStep step, bool isDebug, Dictionary<string, object?> values)
+    public static IntegrationStepDebug? InitializeSwitchStepDebug(SwitchStep step, bool isDebug,
+        Dictionary<string, object?> values)
     {
         return isDebug
             ? new IntegrationStepDebug

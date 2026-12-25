@@ -37,15 +37,13 @@ public sealed class IntegrationXmlSerializer
         {
             var configurationName = step switch
             {
-                HttpInputProviderOptions source => source.HttpConfiguration,
-                HttpOutputProviderOptions sink => sink.HttpConfiguration,
+                HttpProviderStep provider => provider.HttpConfiguration,
                 _ => null
             };
             if (string.IsNullOrWhiteSpace(configurationName)) continue;
             if (!configurations.TryGetValue(configurationName, out var configuration))
                 throw new InvalidOperationException($"HTTP configuration '{configurationName}' was not found.");
-            if (step is HttpInputProviderOptions inputStep) inputStep.ResolvedHttpConfiguration = configuration;
-            if (step is HttpOutputProviderOptions outputStep) outputStep.ResolvedHttpConfiguration = configuration;
+            if (step is HttpProviderStep providerStep) providerStep.ResolvedHttpConfiguration = configuration;
         }
     }
 
@@ -94,16 +92,6 @@ public sealed class IntegrationXmlSerializer
                 }
             }
 
-            if (element.Name.LocalName is "SqlOutput" or "IOOutput" || OutputKindXmlNames.TryParseElementName(element.Name.LocalName, out _))
-            {
-                foreach (var childName in new[] { "TableName", "Query", "TableNameFromField", "QueryFromField" })
-                {
-                    var child = element.Element(childName);
-                    if (child is null) continue;
-                    element.SetAttributeValue(childName, child.Value);
-                    child.Remove();
-                }
-            }
 
             if (element.Name.LocalName.Equals("Reduce", StringComparison.OrdinalIgnoreCase))
             {
@@ -112,10 +100,12 @@ public sealed class IntegrationXmlSerializer
                 {
                     element.SetAttributeValue("GroupByField", groupByAttr.Value);
                 }
+
                 if (element.Attribute("GroupBy") is not null)
                 {
                     element.Attribute("GroupBy")?.Remove();
                 }
+
                 foreach (var childName in new[] { "GroupBy", "GroupByField" })
                 {
                     var child = element.Element(childName);
@@ -185,7 +175,6 @@ public sealed class IntegrationXmlSerializer
         var worksheetElement = stepElement?.Element("Worksheet");
         if (worksheetElement is not null)
         {
-
             var path = (string?)worksheetElement.Attribute("FilePath")
                        ?? (string?)worksheetElement.Attribute("Path")
                        ?? (string?)worksheetElement.Attribute("File")
@@ -204,13 +193,12 @@ public sealed class IntegrationXmlSerializer
 
             if (!string.IsNullOrWhiteSpace(path))
             {
-
-            var fullPath = Path.IsPathRooted(path)
-                ? path
-                : Path.Combine(baseDirectory ?? Directory.GetCurrentDirectory(), path);
-            fullPath = Path.GetFullPath(fullPath);
-            if (!File.Exists(fullPath))
-                throw new FileNotFoundException($"Worksheet file '{path}' was not found.", fullPath);
+                var fullPath = Path.IsPathRooted(path)
+                    ? path
+                    : Path.Combine(baseDirectory ?? Directory.GetCurrentDirectory(), path);
+                fullPath = Path.GetFullPath(fullPath);
+                if (!File.Exists(fullPath))
+                    throw new FileNotFoundException($"Worksheet file '{path}' was not found.", fullPath);
 
                 step.WorksheetPath = fullPath;
                 step.Worksheet = new WorkSheetSerializer().DeserializeFromXmlFile(fullPath);
@@ -224,15 +212,23 @@ public sealed class IntegrationXmlSerializer
             {
                 var branch = switchStep.Branches[index];
                 var branchElement = branchElements.ElementAtOrDefault(index);
-                var childElements = branchElement?.Elements().Where(e => e.Name.LocalName != "Worksheet").ToList() ?? [];
+                var childElements = branchElement?.Elements().Where(e => e.Name.LocalName != "Worksheet").ToList() ??
+                                    [];
                 for (var childIndex = 0; childIndex < branch.Steps.Count; childIndex++)
-                    LoadWorksheetReferences(branch.Steps[childIndex], childElements.ElementAtOrDefault(childIndex), baseDirectory);
+                    LoadWorksheetReferences(branch.Steps[childIndex], childElements.ElementAtOrDefault(childIndex),
+                        baseDirectory);
             }
         }
     }
 
     private static void LoadMockReferences(IntegrationStep step, XElement? stepElement, string? baseDirectory)
     {
+        if (step is ExternalProviderStep providerStep)
+        {
+            LoadExternalMockReferences(providerStep, stepElement, baseDirectory);
+            return;
+        }
+
         if (step is not InputStep inputStep) return;
 
         inputStep.MockDataSources.Clear();
@@ -357,7 +353,9 @@ public sealed class IntegrationXmlSerializer
                            ?? (string?)stepElement?.Element("MockCsvFilePath")
                            ?? (string?)stepElement?.Element("MockFilePath")
                            ?? (string?)stepElement?.Element("MockDataFilePath")
-                           ?? (!string.IsNullOrWhiteSpace(inputStep.MockCsvFilePath) ? inputStep.MockCsvFilePath : null);
+                           ?? (!string.IsNullOrWhiteSpace(inputStep.MockCsvFilePath)
+                               ? inputStep.MockCsvFilePath
+                               : null);
 
             if (!string.IsNullOrWhiteSpace(stepPath))
             {
@@ -398,6 +396,131 @@ public sealed class IntegrationXmlSerializer
             {
                 inputStep.MockCsv = first.Content;
                 inputStep.MockData = first.Content;
+            }
+        }
+    }
+
+    private static void LoadExternalMockReferences(ExternalProviderStep step, XElement? stepElement,
+        string? baseDirectory)
+    {
+        if (stepElement is not null)
+        {
+            var directMockElements = stepElement.Elements().Where(element =>
+                element.Name.LocalName.Equals("MockData", StringComparison.OrdinalIgnoreCase) ||
+                element.Name.LocalName.Equals("MockCsv", StringComparison.OrdinalIgnoreCase));
+
+            foreach (var item in directMockElements)
+            {
+                var name = (string?)item.Attribute("Name") ?? (string?)item.Attribute("Key") ??
+                    (string?)item.Attribute("Scenario") ?? (string?)item.Element("Name") ??
+                    (string?)item.Element("Key") ?? (string?)item.Element("Scenario") ?? string.Empty;
+                var path = (string?)item.Attribute("FilePath") ?? (string?)item.Attribute("Path") ??
+                    (string?)item.Attribute("File") ?? (string?)item.Attribute("Filename") ??
+                    (string?)item.Attribute("FileName") ?? (string?)item.Attribute("MockCsvFilePath") ??
+                    (string?)item.Attribute("MockFilePath") ?? (string?)item.Attribute("MockDataFilePath") ??
+                    (string?)item.Element("FilePath") ?? (string?)item.Element("Path") ??
+                    (string?)item.Element("Filename") ?? (string?)item.Element("FileName");
+                var content = (string?)item.Attribute("Content") ?? (string?)item.Attribute("RawText") ??
+                    (string?)item.Element("Content") ?? (string?)item.Element("RawText") ??
+                    (!item.Elements().Any() ? item.Value : string.Empty);
+                var fullPath = string.Empty;
+                if (!string.IsNullOrWhiteSpace(path))
+                {
+                    fullPath = Path.GetFullPath(Path.IsPathRooted(path)
+                        ? path
+                        : Path.Combine(baseDirectory ?? Directory.GetCurrentDirectory(), path));
+                    if (!File.Exists(fullPath))
+                        throw new FileNotFoundException($"Mock data file '{path}' was not found.", fullPath);
+                }
+
+                var source = new MockDataSource { Name = name, FilePath = fullPath, Content = content };
+                var key = !string.IsNullOrWhiteSpace(name)
+                    ? name
+                    : step.MockDataSources.Count == 0
+                        ? "Default"
+                        : $"Mock_{step.MockDataSources.Count + 1}";
+                step.MockDataSources[key] = source;
+                if (item.Name.LocalName.Equals("MockCsv", StringComparison.OrdinalIgnoreCase))
+                    step.MockCsv = content;
+                else
+                    step.MockData = content;
+            }
+
+            var containers = stepElement.Elements().Where(element =>
+                element.Name.LocalName.Equals("MockDataSources", StringComparison.OrdinalIgnoreCase) ||
+                element.Name.LocalName.Equals("Mocks", StringComparison.OrdinalIgnoreCase));
+
+            foreach (var container in containers)
+            {
+                foreach (var item in container.Elements())
+                {
+                    var name = (string?)item.Attribute("Name") ?? (string?)item.Attribute("Key") ??
+                        (string?)item.Attribute("Scenario") ?? string.Empty;
+                    var path = (string?)item.Attribute("FilePath") ?? (string?)item.Attribute("Path") ??
+                        (string?)item.Attribute("File") ?? (string?)item.Attribute("Filename") ??
+                        (string?)item.Attribute("FileName");
+                    var content = (string?)item.Attribute("Content") ?? (string?)item.Attribute("RawText") ??
+                        (string?)item.Element("Content") ?? (string?)item.Element("RawText") ??
+                        (!item.Elements().Any() ? item.Value : string.Empty);
+
+                    var fullPath = string.Empty;
+                    if (!string.IsNullOrWhiteSpace(path))
+                    {
+                        fullPath = Path.GetFullPath(Path.IsPathRooted(path)
+                            ? path
+                            : Path.Combine(baseDirectory ?? Directory.GetCurrentDirectory(), path));
+                        if (!File.Exists(fullPath))
+                            throw new FileNotFoundException($"Mock data file '{path}' was not found.", fullPath);
+                    }
+
+                    var source = new MockDataSource { Name = name, FilePath = fullPath, Content = content };
+                    var key = !string.IsNullOrWhiteSpace(name) ? name : $"Mock_{step.MockDataSources.Count + 1}";
+                    step.MockDataSources[key] = source;
+                }
+            }
+        }
+
+        if (step.MockDataSources.Count == 0)
+        {
+            if (!string.IsNullOrWhiteSpace(step.MockCsvFilePath))
+            {
+                var fullPath = Path.GetFullPath(Path.IsPathRooted(step.MockCsvFilePath)
+                    ? step.MockCsvFilePath
+                    : Path.Combine(baseDirectory ?? Directory.GetCurrentDirectory(), step.MockCsvFilePath));
+                if (!File.Exists(fullPath))
+                    throw new FileNotFoundException($"Mock data file '{step.MockCsvFilePath}' was not found.",
+                        fullPath);
+                step.MockCsvFilePath = fullPath;
+                step.MockDataSources["Default"] = new MockDataSource { Name = "Default", FilePath = fullPath };
+            }
+            else
+            {
+                var inline = !string.IsNullOrWhiteSpace(step.MockCsv) ? step.MockCsv : step.MockData;
+                if (!string.IsNullOrWhiteSpace(inline))
+                    step.MockDataSources["Default"] = new MockDataSource { Name = "Default", Content = inline };
+            }
+        }
+
+        foreach (var source in step.MockDataSources.Values)
+        {
+            if (string.IsNullOrWhiteSpace(source.FilePath)) continue;
+            var fullPath = Path.GetFullPath(Path.IsPathRooted(source.FilePath)
+                ? source.FilePath
+                : Path.Combine(baseDirectory ?? Directory.GetCurrentDirectory(), source.FilePath));
+            if (!File.Exists(fullPath))
+                throw new FileNotFoundException($"Mock data file '{source.FilePath}' was not found.", fullPath);
+            source.FilePath = fullPath;
+        }
+
+        if (step.MockDataSources.Count > 0)
+        {
+            var first = step.MockDataSources.Values.First();
+            if (!string.IsNullOrWhiteSpace(first.FilePath))
+                step.MockCsvFilePath = first.FilePath;
+            else if (!string.IsNullOrWhiteSpace(first.Content))
+            {
+                step.MockCsv = first.Content;
+                step.MockData = first.Content;
             }
         }
     }

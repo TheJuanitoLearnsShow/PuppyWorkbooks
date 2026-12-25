@@ -35,13 +35,17 @@ public sealed class SecretManager
 
     private string GetSecretValue(string secretName)
     {
-        var secretDef = _configuration?.Secrets.FirstOrDefault(s => string.Equals(s.SecretName, secretName, StringComparison.OrdinalIgnoreCase));
+        var secretDef = _configuration?.Secrets.FirstOrDefault(s =>
+            string.Equals(s.SecretName, secretName, StringComparison.OrdinalIgnoreCase));
         if (secretDef is null)
-            throw new InvalidOperationException($"Secret '{secretName}' is not defined in the integration configuration.");
+            throw new InvalidOperationException(
+                $"Secret '{secretName}' is not defined in the integration configuration.");
 
         return secretDef switch
         {
-            EnvSecret env => Environment.GetEnvironmentVariable(env.EnvVarName) ?? throw new InvalidOperationException($"Environment variable '{env.EnvVarName}' not found for secret '{secretName}'."),
+            EnvSecret env => Environment.GetEnvironmentVariable(env.EnvVarName) ??
+                             throw new InvalidOperationException(
+                                 $"Environment variable '{env.EnvVarName}' not found for secret '{secretName}'."),
             WindowsCredentialsSecret win => WindowsCredentialStoreSecretManager.GetWindowsCredential(win, secretName),
             KeyVaultCredential kv => _keyVaultSecretManager.GetKeyVaultSecret(kv, secretName),
             _ => throw new NotSupportedException($"Secret provider type '{secretDef.GetType().Name}' is not supported.")
@@ -65,7 +69,8 @@ public sealed class SecretManager
             httpConfig.OAuthTokenUrl = secretManager.Resolve(httpConfig.OAuthTokenUrl);
             httpConfig.OAuthTokenUrlFromField = secretManager.Resolve(httpConfig.OAuthTokenUrlFromField);
             httpConfig.ClientCertificateThumbprint = secretManager.Resolve(httpConfig.ClientCertificateThumbprint);
-            httpConfig.ClientCertificateThumbprintFromField = secretManager.Resolve(httpConfig.ClientCertificateThumbprintFromField);
+            httpConfig.ClientCertificateThumbprintFromField =
+                secretManager.Resolve(httpConfig.ClientCertificateThumbprintFromField);
             foreach (var header in httpConfig.Headers)
             {
                 header.Value = secretManager.Resolve(header.Value);
@@ -105,28 +110,31 @@ public sealed class SecretManager
                     csvIn.FilePathFromField = secretManager.Resolve(csvIn.FilePathFromField);
                     ResolveInputMocks(csvIn, secretManager);
                     break;
-                case SqlInputProviderOptions sqlIn:
-                    sqlIn.ConnectionString = secretManager.Resolve(sqlIn.ConnectionString);
-                    sqlIn.ConnectionStringFromField = secretManager.Resolve(sqlIn.ConnectionStringFromField);
-                    sqlIn.TableName = secretManager.Resolve(sqlIn.TableName);
-                    sqlIn.TableNameFromField = secretManager.Resolve(sqlIn.TableNameFromField);
-                    sqlIn.Query = secretManager.Resolve(sqlIn.Query);
-                    sqlIn.QueryFromField = secretManager.Resolve(sqlIn.QueryFromField);
-                    foreach (var parameter in sqlIn.SqlParams)
+                case SqlProviderStep sql:
+                    sql.ConnectionString = secretManager.Resolve(sql.ConnectionString);
+                    sql.ConnectionStringFromField = secretManager.Resolve(sql.ConnectionStringFromField);
+                    sql.TableName = secretManager.Resolve(sql.TableName);
+                    sql.TableNameFromField = secretManager.Resolve(sql.TableNameFromField);
+                    sql.Query = secretManager.Resolve(sql.Query);
+                    sql.QueryFromField = secretManager.Resolve(sql.QueryFromField);
+                    foreach (var parameter in sql.SqlParams)
                     {
                         if (parameter.FromValue is not null)
                             parameter.FromValue = secretManager.Resolve(parameter.FromValue);
                     }
 
-                    ResolveInputMocks(sqlIn, secretManager);
+                    ResolveExternalMocks(sql, secretManager);
                     break;
-                case HttpInputProviderOptions httpIn:
-                    httpIn.Endpoint = secretManager.Resolve(httpIn.Endpoint);
-                    httpIn.EndpointFromField = secretManager.Resolve(httpIn.EndpointFromField);
-                    httpIn.HttpMethod = secretManager.Resolve(httpIn.HttpMethod);
-                    httpIn.JsonPath = secretManager.Resolve(httpIn.JsonPath);
-                    httpIn.JsonPathFromField = secretManager.Resolve(httpIn.JsonPathFromField);
-                    ResolveInputMocks(httpIn, secretManager);
+                case HttpProviderStep http:
+                    http.Endpoint = secretManager.Resolve(http.Endpoint);
+                    http.EndpointFromField = secretManager.Resolve(http.EndpointFromField);
+                    http.HttpMethod = secretManager.Resolve(http.HttpMethod);
+                    http.JsonPath = secretManager.Resolve(http.JsonPath);
+                    http.JsonPathFromField = secretManager.Resolve(http.JsonPathFromField);
+                    ResolveExternalMocks(http, secretManager);
+                    break;
+                case MemoryProviderStep memory:
+                    ResolveExternalMocks(memory, secretManager);
                     break;
                 case ServiceBusInputProviderOptions serviceBusIn:
                     serviceBusIn.ConnectionString = secretManager.Resolve(serviceBusIn.ConnectionString);
@@ -158,34 +166,12 @@ public sealed class SecretManager
                     fsIn.FilePathFromField = secretManager.Resolve(fsIn.FilePathFromField);
                     ResolveInputMocks(fsIn, secretManager);
                     break;
-                case MemoryInputProviderOptions memIn:
-                    ResolveInputMocks(memIn, secretManager);
-                    break;
                 case InputStep input:
                     ResolveInputMocks(input, secretManager);
                     break;
                 case CsvOutputProviderOptions csvOut:
                     csvOut.FilePath = secretManager.Resolve(csvOut.FilePath);
                     csvOut.FilePathFromField = secretManager.Resolve(csvOut.FilePathFromField);
-                    break;
-                case SqlOutputProviderOptions sqlOut:
-                    sqlOut.ConnectionString = secretManager.Resolve(sqlOut.ConnectionString);
-                    sqlOut.ConnectionStringFromField = secretManager.Resolve(sqlOut.ConnectionStringFromField);
-                    sqlOut.TableName = secretManager.Resolve(sqlOut.TableName);
-                    sqlOut.TableNameFromField = secretManager.Resolve(sqlOut.TableNameFromField);
-                    sqlOut.Query = secretManager.Resolve(sqlOut.Query);
-                    sqlOut.QueryFromField = secretManager.Resolve(sqlOut.QueryFromField);
-                    foreach (var parameter in sqlOut.SqlParams)
-                    {
-                        if (parameter.FromValue is not null)
-                            parameter.FromValue = secretManager.Resolve(parameter.FromValue);
-                    }
-
-                    break;
-                case HttpOutputProviderOptions httpOut:
-                    httpOut.Endpoint = secretManager.Resolve(httpOut.Endpoint);
-                    httpOut.EndpointFromField = secretManager.Resolve(httpOut.EndpointFromField);
-                    httpOut.HttpMethod = secretManager.Resolve(httpOut.HttpMethod);
                     break;
                 case JsonOutputProviderOptions jsonOut:
                     jsonOut.FilePath = secretManager.Resolve(jsonOut.FilePath);
@@ -221,6 +207,18 @@ public sealed class SecretManager
         foreach (var cell in worksheet.Cells)
         {
             cell.Formula = secretManager.Resolve(cell.Formula);
+        }
+    }
+
+    private static void ResolveExternalMocks(ExternalProviderStep step, SecretManager secretManager)
+    {
+        step.MockCsvFilePath = secretManager.Resolve(step.MockCsvFilePath);
+        step.MockCsv = secretManager.Resolve(step.MockCsv);
+        step.MockData = secretManager.Resolve(step.MockData);
+        foreach (var dataSource in step.MockDataSources.Values)
+        {
+            dataSource.FilePath = secretManager.Resolve(dataSource.FilePath);
+            dataSource.Content = secretManager.Resolve(dataSource.Content);
         }
     }
 }

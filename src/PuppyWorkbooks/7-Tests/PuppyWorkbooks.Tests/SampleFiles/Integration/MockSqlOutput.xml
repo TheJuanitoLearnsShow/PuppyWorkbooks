@@ -6,12 +6,12 @@
         <EnvSecret SecretName='MySecret' EnvVarName='TEST_SECRET' />
     </SecretManager>
     <Steps>
-        <SqlInput Id="input1" ConnectionString="Server={{ secrets.MySecret }};">
+        <SqlProvider Id="input1" ConnectionString="Server={{ secrets.MySecret }};">
             <MockCsv>
 Name,Amount
 Alice,10
             </MockCsv>
-        </SqlInput>
-        <SqlOutput Id="sqlOut" ConnectionString="Server=invalid;" TableName="TargetTable" />
+        </SqlProvider>
+        <SqlProvider Id="sqlOut" ConnectionString="Server=invalid;" TableName="TargetTable" />
     </Steps>
 </Integration>

@@ -2,43 +2,53 @@ using System.Collections;
 using System.Text.Json;
 using Microsoft.PowerFx.Types;
 using PuppyWorkbooks.Integration.Models;
-using PuppyWorkbooks.Integration.Models.Input;
+using PuppyWorkbooks.Integration.Models.Output;
 
 namespace PuppyWorkbooks.Integration.Providers;
 
-public sealed class MemoryInputProvider : IInputProvider
+public sealed class MemoryProvider : IExternalDataStep
 {
     private readonly object? _data;
+    private readonly Action<IntegrationRecord>? _action;
 
-    public MemoryInputProvider(object? data)
+    public MemoryProvider(object? data = null, Action<IntegrationRecord>? action = null)
     {
         _data = data;
+        _action = action;
     }
 
-    public MemoryInputProvider(MemoryInputProviderOptions options)
-        : this(options.Data)
-    {
-    }
-
-    public MemoryInputProvider(string? jsonData)
-    {
-        _data = jsonData;
-    }
-
-    public async IAsyncEnumerable<IntegrationRecord> ReadAsync(IntegrationRecord? input = null, 
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+    public async IAsyncEnumerable<IntegrationRecord> IngestRowAsync(IntegrationRecord? input = null,
+        [System.Runtime.CompilerServices.EnumeratorCancellation]
+        CancellationToken cancellationToken = default)
     {
         await Task.Yield();
 
-        foreach (var recordValue in ToPowerFxRecords(_data))
+        var records = ToPowerFxRecords(_data).ToList();
+        if (records.Count == 0 && _data is null && input is not null)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var values = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+            _action?.Invoke(input);
+            OutputStatusStorage.Set(this, OutputStatus.Success("Record processed by memory provider", 1));
+            yield return input;
+            yield break;
+        }
+
+        foreach (var recordValue in records)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var values = input is null
+                ? new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, object?>(input.Values, StringComparer.OrdinalIgnoreCase);
             foreach (var field in recordValue.Fields)
             {
                 values[field.Name] = field.Value.ToObject();
             }
-            yield return new IntegrationRecord(values);
+
+            var record = new IntegrationRecord(values);
+            _action?.Invoke(record);
+            if (_action is not null)
+                OutputStatusStorage.Set(this, OutputStatus.Success("Record processed by memory provider", 1));
+            yield return record;
         }
     }
 
@@ -59,6 +69,7 @@ public sealed class MemoryInputProvider : IInputProvider
                 if (row.IsValue)
                     yield return row.Value;
             }
+
             yield break;
         }
 
@@ -68,6 +79,7 @@ public sealed class MemoryInputProvider : IInputProvider
             {
                 yield return r;
             }
+
             yield break;
         }
 
@@ -94,6 +106,7 @@ public sealed class MemoryInputProvider : IInputProvider
                         yield return r;
                     }
                 }
+
                 yield break;
             }
         }
@@ -104,6 +117,7 @@ public sealed class MemoryInputProvider : IInputProvider
             {
                 yield return r;
             }
+
             yield break;
         }
 
@@ -113,6 +127,7 @@ public sealed class MemoryInputProvider : IInputProvider
             {
                 yield return r;
             }
+
             yield break;
         }
 
@@ -144,6 +159,7 @@ public sealed class MemoryInputProvider : IInputProvider
                     }
                 }
             }
+
             yield break;
         }
 
@@ -172,7 +188,6 @@ public sealed class MemoryInputProvider : IInputProvider
         }
         else
         {
-            
             yield return FormulaValue.NewRecordFromFields(new NamedValue("Value", JsonElementToFormulaValue(element)));
         }
     }
@@ -186,6 +201,7 @@ public sealed class MemoryInputProvider : IInputProvider
             {
                 fields.Add(new NamedValue(property.Name, JsonElementToFormulaValue(property.Value)));
             }
+
             return FormulaValue.NewRecordFromFields(fields);
         }
 
@@ -216,6 +232,7 @@ public sealed class MemoryInputProvider : IInputProvider
             var key = entry.Key?.ToString() ?? string.Empty;
             fields.Add(new NamedValue(key, ObjectToFormulaValue(entry.Value)));
         }
+
         return FormulaValue.NewRecordFromFields(fields);
     }
 

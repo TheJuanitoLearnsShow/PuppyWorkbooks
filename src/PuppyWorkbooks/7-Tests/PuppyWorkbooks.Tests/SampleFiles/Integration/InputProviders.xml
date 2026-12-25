@@ -4,10 +4,10 @@
   </HttpConfigurations>
   <Steps>
     <CsvInput Id="csv" FilePath="data.csv" />
-    <SqlInput Id="sql" ConnectionString="connection">
+    <SqlProvider Id="sql" ConnectionString="connection">
       <Query>SELECT 1</Query>
-    </SqlInput>
-    <HttpInput Id="http" HttpConfiguration="api" Endpoint="items" HttpMethod="POST" JsonPath="$.items" />
+    </SqlProvider>
+    <HttpProvider Id="http" HttpConfiguration="api" Endpoint="items" HttpMethod="POST" JsonPath="$.items" />
     <JsonInput Id="json" FilePath="data.json" JsonPath="$.items" />
     <XmlInput Id="xml" FilePath="data.xml" XmlItemElement="Item" />
   </Steps>

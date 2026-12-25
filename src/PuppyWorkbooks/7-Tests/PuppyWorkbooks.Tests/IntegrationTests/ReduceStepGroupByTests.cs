@@ -16,56 +16,56 @@ public sealed class ReduceStepGroupByTests
         var serializer = new IntegrationXmlSerializer();
 
         var xmlAttr = """
-            <Integration Name="Test">
-              <Steps>
-                <Reduce Id="r1" GroupByField="Category" OutputField="Total">
-                  <InitialStateJson>0</InitialStateJson>
-                </Reduce>
-              </Steps>
-            </Integration>
-            """;
+                      <Integration Name="Test">
+                        <Steps>
+                          <Reduce Id="r1" GroupByField="Category" OutputField="Total">
+                            <InitialStateJson>0</InitialStateJson>
+                          </Reduce>
+                        </Steps>
+                      </Integration>
+                      """;
         var def1 = serializer.Deserialize(xmlAttr);
         var r1 = Assert.IsType<ReduceStep>(Assert.Single(def1.Steps));
         Assert.Equal("Category", r1.GroupByField);
         Assert.Equal("Total", r1.OutputField);
 
         var xmlAliasAttr = """
-            <Integration Name="Test">
-              <Steps>
-                <Reduce Id="r2" GroupBy="Department" OutputField="Sum">
-                  <InitialStateJson>0</InitialStateJson>
-                </Reduce>
-              </Steps>
-            </Integration>
-            """;
+                           <Integration Name="Test">
+                             <Steps>
+                               <Reduce Id="r2" GroupBy="Department" OutputField="Sum">
+                                 <InitialStateJson>0</InitialStateJson>
+                               </Reduce>
+                             </Steps>
+                           </Integration>
+                           """;
         var def2 = serializer.Deserialize(xmlAliasAttr);
         var r2 = Assert.IsType<ReduceStep>(Assert.Single(def2.Steps));
         Assert.Equal("Department", r2.GroupByField);
 
         var xmlElem = """
-            <Integration Name="Test">
-              <Steps>
-                <Reduce Id="r3" OutputField="Total">
-                  <GroupByField>Region</GroupByField>
-                  <InitialStateJson>0</InitialStateJson>
-                </Reduce>
-              </Steps>
-            </Integration>
-            """;
+                      <Integration Name="Test">
+                        <Steps>
+                          <Reduce Id="r3" OutputField="Total">
+                            <GroupByField>Region</GroupByField>
+                            <InitialStateJson>0</InitialStateJson>
+                          </Reduce>
+                        </Steps>
+                      </Integration>
+                      """;
         var def3 = serializer.Deserialize(xmlElem);
         var r3 = Assert.IsType<ReduceStep>(Assert.Single(def3.Steps));
         Assert.Equal("Region", r3.GroupByField);
 
         var xmlAliasElem = """
-            <Integration Name="Test">
-              <Steps>
-                <Reduce Id="r4">
-                  <GroupBy>Type</GroupBy>
-                  <InitialStateJson>0</InitialStateJson>
-                </Reduce>
-              </Steps>
-            </Integration>
-            """;
+                           <Integration Name="Test">
+                             <Steps>
+                               <Reduce Id="r4">
+                                 <GroupBy>Type</GroupBy>
+                                 <InitialStateJson>0</InitialStateJson>
+                               </Reduce>
+                             </Steps>
+                           </Integration>
+                           """;
         var def4 = serializer.Deserialize(xmlAliasElem);
         var r4 = Assert.IsType<ReduceStep>(Assert.Single(def4.Steps));
         Assert.Equal("Type", r4.GroupByField);
@@ -80,33 +80,33 @@ public sealed class ReduceStepGroupByTests
         var outputPath = Path.Combine(directory, "summary.csv");
 
         var csvContent = """
-            Category,Amount
-            Electronics,100
-            Books,20
-            Electronics,50
-            Books,30
-            Clothing,40
-            """;
+                         Category,Amount
+                         Electronics,100
+                         Books,20
+                         Electronics,50
+                         Books,30
+                         Clothing,40
+                         """;
         await File.WriteAllTextAsync(inputPath, csvContent);
 
         try
         {
             var xml = $"""
-                <Integration Name="GroupByIntegration">
-                  <Steps>
-                    <CsvInput Id="input" FilePath="{inputPath.Replace('\\', '/')}" />
-                    <Reduce Id="reduceByCategory" GroupByField="Category" OutputField="Total">
-                      <InitialStateJson>0</InitialStateJson>
-                      <Worksheet>
-                        <Cells>
-                          <WorkCell><Id>1</Id><Name>Total</Name><Formula>State + Value(InputRecord.Amount)</Formula></WorkCell>
-                        </Cells>
-                      </Worksheet>
-                    </Reduce>
-                    <CsvOutput Id="output" FilePath="{outputPath.Replace('\\', '/')}" />
-                  </Steps>
-                </Integration>
-                """;
+                       <Integration Name="GroupByIntegration">
+                         <Steps>
+                           <CsvInput Id="input" FilePath="{inputPath.Replace('\\', '/')}" />
+                           <Reduce Id="reduceByCategory" GroupByField="Category" OutputField="Total">
+                             <InitialStateJson>0</InitialStateJson>
+                             <Worksheet>
+                               <Cells>
+                                 <WorkCell><Id>1</Id><Name>Total</Name><Formula>State + Value(InputRecord.Amount)</Formula></WorkCell>
+                               </Cells>
+                             </Worksheet>
+                           </Reduce>
+                           <CsvOutput Id="output" FilePath="{outputPath.Replace('\\', '/')}" />
+                         </Steps>
+                       </Integration>
+                       """;
 
             var definition = new IntegrationXmlSerializer().Deserialize(xml);
             var writtenRecords = new List<IntegrationRecord>();
@@ -121,7 +121,8 @@ public sealed class ReduceStepGroupByTests
             Assert.Equal(3, result.Written);
 
             Assert.True(File.Exists(outputPath));
-            var outputLines = (await File.ReadAllLinesAsync(outputPath)).Where(l => !string.IsNullOrWhiteSpace(l)).ToList();
+            var outputLines = (await File.ReadAllLinesAsync(outputPath)).Where(l => !string.IsNullOrWhiteSpace(l))
+                .ToList();
             Assert.Equal(4, outputLines.Count); // Header + 3 rows
 
             Assert.Contains("Total,Category", outputLines[0]);
@@ -143,49 +144,49 @@ public sealed class ReduceStepGroupByTests
         var inputPath = Path.Combine(directory, "sales.csv");
 
         var csvContent = """
-            Category,Amount
-            Electronics,100
-            Books,20
-            Electronics,50
-            Books,30
-            Clothing,40
-            """;
+                         Category,Amount
+                         Electronics,100
+                         Books,20
+                         Electronics,50
+                         Books,30
+                         Clothing,40
+                         """;
         await File.WriteAllTextAsync(inputPath, csvContent);
 
         try
         {
             var xml = $"""
-                <Integration Name="GroupByFilterTest">
-                  <Steps>
-                    <CsvInput Id="input" FilePath="{inputPath.Replace('\\', '/')}" />
-                    <Reduce Id="reduceByCategory" GroupByField="Category" OutputField="Total">
-                      <InitialStateJson>0</InitialStateJson>
-                      <Worksheet>
-                        <Cells>
-                          <WorkCell><Id>1</Id><Name>Total</Name><Formula>State + Value(InputRecord.Amount)</Formula></WorkCell>
-                        </Cells>
-                      </Worksheet>
-                    </Reduce>
-                    <Map Id="addTax">
-                      <Worksheet>
-                        <Cells>
-                          <WorkCell><Id>1</Id><Name>Category</Name><Formula>InputRecord.Category</Formula></WorkCell>
-                          <WorkCell><Id>2</Id><Name>Total</Name><Formula>InputRecord.Total</Formula></WorkCell>
-                          <WorkCell><Id>3</Id><Name>Tax</Name><Formula>InputRecord.Total * 0.1</Formula></WorkCell>
-                        </Cells>
-                      </Worksheet>
-                    </Map>
-                    <Filter Id="filterLowTotals">
-                      <Worksheet>
-                        <Cells>
-                          <WorkCell><Id>1</Id><Name>Keep</Name><Formula>InputRecord.Total &gt; 45</Formula></WorkCell>
-                        </Cells>
-                      </Worksheet>
-                    </Filter>
-                    <MemoryOutput Id="memOut" />
-                  </Steps>
-                </Integration>
-                """;
+                       <Integration Name="GroupByFilterTest">
+                         <Steps>
+                           <CsvInput Id="input" FilePath="{inputPath.Replace('\\', '/')}" />
+                           <Reduce Id="reduceByCategory" GroupByField="Category" OutputField="Total">
+                             <InitialStateJson>0</InitialStateJson>
+                             <Worksheet>
+                               <Cells>
+                                 <WorkCell><Id>1</Id><Name>Total</Name><Formula>State + Value(InputRecord.Amount)</Formula></WorkCell>
+                               </Cells>
+                             </Worksheet>
+                           </Reduce>
+                           <Map Id="addTax">
+                             <Worksheet>
+                               <Cells>
+                                 <WorkCell><Id>1</Id><Name>Category</Name><Formula>InputRecord.Category</Formula></WorkCell>
+                                 <WorkCell><Id>2</Id><Name>Total</Name><Formula>InputRecord.Total</Formula></WorkCell>
+                                 <WorkCell><Id>3</Id><Name>Tax</Name><Formula>InputRecord.Total * 0.1</Formula></WorkCell>
+                               </Cells>
+                             </Worksheet>
+                           </Map>
+                           <Filter Id="filterLowTotals">
+                             <Worksheet>
+                               <Cells>
+                                 <WorkCell><Id>1</Id><Name>Keep</Name><Formula>InputRecord.Total &gt; 45</Formula></WorkCell>
+                               </Cells>
+                             </Worksheet>
+                           </Filter>
+                           <MemoryProvider Id="memOut" />
+                         </Steps>
+                       </Integration>
+                       """;
 
             var definition = new IntegrationXmlSerializer().Deserialize(xml);
             var writtenRecords = new List<IntegrationRecord>();
@@ -197,7 +198,8 @@ public sealed class ReduceStepGroupByTests
             var result = await runner.RunAsync(definition);
 
             Assert.Equal(5, result.Read);
-            Assert.Equal(2, result.Written); // Electronics (150 > 45) and Books (50 > 45); Clothing (40 <= 45) filtered out
+            Assert.Equal(2,
+                result.Written); // Electronics (150 > 45) and Books (50 > 45); Clothing (40 <= 45) filtered out
 
             Assert.Equal(2, writtenRecords.Count);
             Assert.Equal("Electronics", writtenRecords[0]["Category"]);
@@ -232,8 +234,9 @@ public sealed class ReduceStepGroupByTests
 
         var definition = new IntegrationDefinition
         {
-            Steps = [
-                new MemoryInputStep { Data = inputData },
+            Steps =
+            [
+                new MemoryProviderStep { Data = inputData },
                 new ReduceStep
                 {
                     Id = "reduce",
@@ -242,7 +245,7 @@ public sealed class ReduceStepGroupByTests
                     InitialStateJson = "0",
                     Worksheet = worksheet
                 },
-                new MemoryOutputStep { Id = "out" }
+                new MemoryProviderStep { Id = "out" }
             ]
         };
 
@@ -273,20 +276,20 @@ public sealed class ReduceStepGroupByTests
     {
         var schemaPath = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration", "Integration.xsd");
         var xml = """
-            <?xml version="1.0" encoding="utf-8"?>
-            <Integration Name="GroupBySchemaValidation">
-              <Steps>
-                <MemoryInput Id="memIn" />
-                <Reduce Id="r1" GroupByField="Category" OutputField="Total">
-                  <InitialStateJson>0</InitialStateJson>
-                </Reduce>
-                <Reduce Id="r2" GroupBy="Dept" OutputField="Sum">
-                  <InitialStateJson>0</InitialStateJson>
-                </Reduce>
-                <MemoryOutput Id="memOut" />
-              </Steps>
-            </Integration>
-            """;
+                  <?xml version="1.0" encoding="utf-8"?>
+                  <Integration Name="GroupBySchemaValidation">
+                    <Steps>
+                      <MemoryProvider Id="memIn" />
+                      <Reduce Id="r1" GroupByField="Category" OutputField="Total">
+                        <InitialStateJson>0</InitialStateJson>
+                      </Reduce>
+                      <Reduce Id="r2" GroupBy="Dept" OutputField="Sum">
+                        <InitialStateJson>0</InitialStateJson>
+                      </Reduce>
+                      <MemoryProvider Id="memOut" />
+                    </Steps>
+                  </Integration>
+                  """;
 
         var schemas = new XmlSchemaSet();
         schemas.Add(null, schemaPath);
@@ -311,7 +314,9 @@ public sealed class ReduceStepGroupByTests
 
         using var stringReader = new StringReader(xml);
         using var reader = System.Xml.XmlReader.Create(stringReader, settings);
-        while (reader.Read()) { }
+        while (reader.Read())
+        {
+        }
 
         Assert.Empty(errors);
     }

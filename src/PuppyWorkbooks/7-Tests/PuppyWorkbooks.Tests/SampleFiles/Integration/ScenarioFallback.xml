@@ -2,7 +2,7 @@
 <Integration Name="Scenario Fallback Test"
              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../3-Services/PuppyWorkbooks.Integration/Schemas/Integration.xsd">
     <Steps>
-        <SqlInput Id="input1" ConnectionString="Server=invalid;">
+        <SqlProvider Id="input1" ConnectionString="Server=invalid;">
             <MockData Name="Primary">
 Name,Amount
 Alice,10
@@ -12,6 +12,6 @@ Bob,20
 Name,Amount
 Cara,30
             </MockData>
-        </SqlInput>
+        </SqlProvider>
     </Steps>
 </Integration>

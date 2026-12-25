@@ -46,22 +46,22 @@ public sealed class IntegrationTests
     }
 
     [Fact]
-    public void InputProviderElements_RoundTripWithProviderSpecificAttributes()
+    public void FileAndUnifiedProviderElements_RoundTripWithProviderSpecificAttributes()
     {
         var serializer = new IntegrationXmlSerializer();
         var sampleDirectory = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration");
 
         var definition = serializer.DeserializeFile(Path.Combine(sampleDirectory, "InputProviders.xml"));
-        var inputs = definition.Steps.Cast<InputStep>().ToList();
-
-        Assert.Equal(
-            [InputKind.CSVReader, InputKind.SqlReader, InputKind.HttpReader, InputKind.JsonReader, InputKind.XmlReader],
-            inputs.Select(input => input.Kind));
+        Assert.IsType<CsvInputStep>(definition.Steps[0]);
+        Assert.IsType<SqlProviderStep>(definition.Steps[1]);
+        Assert.IsType<HttpProviderStep>(definition.Steps[2]);
+        Assert.IsType<JsonInputStep>(definition.Steps[3]);
+        Assert.IsType<XmlInputStep>(definition.Steps[4]);
 
         var serialized = XDocument.Parse(serializer.Serialize(definition));
         var steps = serialized.Root!.Element("Steps")!.Elements().ToList();
         Assert.Equal(
-            ["CsvInput", "SqlInput", "HttpInput", "JsonInput", "XmlInput"],
+            ["CsvInput", "SqlProvider", "HttpProvider", "JsonInput", "XmlInput"],
             steps.Select(step => step.Name.LocalName));
 
         Assert.Equal("data.csv", (string?)steps[0].Attribute("FilePath"));
@@ -80,7 +80,7 @@ public sealed class IntegrationTests
     }
 
     [Fact]
-    public void OutputProviderElements_RoundTripWithProviderSpecificAttributes()
+    public void FileOutputElements_RoundTripWithProviderSpecificAttributes()
     {
         var serializer = new IntegrationXmlSerializer();
         var sampleDirectory = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration");
@@ -88,34 +88,20 @@ public sealed class IntegrationTests
         var definition = serializer.DeserializeFile(Path.Combine(sampleDirectory, "OutputProviders.xml"));
         var outputs = definition.Steps.Cast<OutputStep>().ToList();
 
-        Assert.Equal(
-            [OutputKind.CSVWriter, OutputKind.SqlWriter, OutputKind.HttpWriter, OutputKind.JsonWriter, OutputKind.XmlWriter],
+        Assert.Equal([OutputKind.CSVWriter, OutputKind.JsonWriter, OutputKind.XmlWriter],
             outputs.Select(output => output.Kind));
 
         var serialized = XDocument.Parse(serializer.Serialize(definition));
         var steps = serialized.Root!.Element("Steps")!.Elements().ToList();
         Assert.Equal(
-            ["CsvOutput", "SqlOutput", "HttpOutput", "JsonOutput", "XmlOutput"],
+            ["CsvOutput", "JsonOutput", "XmlOutput"],
             steps.Select(step => step.Name.LocalName));
 
         Assert.Equal("data.csv", (string?)steps[0].Attribute("FilePath"));
-        Assert.Null(steps[0].Attribute("ConnectionString"));
         Assert.Null(steps[0].Attribute("Kind"));
-        Assert.Equal("Results", (string?)steps[1].Attribute("TableName"));
-        Assert.Equal("INSERT INTO Results VALUES (1)", (string?)steps[1].Attribute("Query"));
-        Assert.Null(steps[1].Attribute("FilePath"));
-        Assert.Equal("api", (string?)steps[2].Attribute("HttpConfiguration"));
-        Assert.Equal("PUT", (string?)steps[2].Attribute("HttpMethod"));
-        Assert.Equal("Xml", (string?)steps[2].Attribute("PayloadFormat"));
-        Assert.Equal("data.json", (string?)steps[3].Attribute("FilePath"));
-        Assert.Null(steps[3].Attribute("HttpConfiguration"));
-        Assert.Equal("Items", (string?)steps[4].Attribute("XmlRootElement"));
-        Assert.Equal("Item", (string?)steps[4].Attribute("XmlRecordElement"));
-
-        var legacy = serializer.DeserializeFile(Path.Combine(sampleDirectory, "LegacySqlOutput.xml"));
-        var legacyOutput = Assert.IsType<SqlOutputStep>(legacy.Steps.Single());
-        Assert.Equal("LegacyResults", legacyOutput.TableName);
-        Assert.Equal("SELECT 1", legacyOutput.Query);
+        Assert.Equal("data.json", (string?)steps[1].Attribute("FilePath"));
+        Assert.Equal("Items", (string?)steps[2].Attribute("XmlRootElement"));
+        Assert.Equal("Item", (string?)steps[2].Attribute("XmlRecordElement"));
     }
 
     [Fact]
@@ -188,12 +174,15 @@ public sealed class IntegrationTests
             .Replace("__FIRST_LOOKUP_PATH__", firstLookupPath, StringComparison.Ordinal)
             .Replace("__SECOND_LOOKUP_PATH__", secondLookupPath, StringComparison.Ordinal);
         await File.WriteAllTextAsync(inputPath, inputData);
-        await File.WriteAllTextAsync(firstLookupPath, await File.ReadAllTextAsync(GetSampleDataPath("FirstLookup.csv")));
-        await File.WriteAllTextAsync(secondLookupPath, await File.ReadAllTextAsync(GetSampleDataPath("SecondLookup.csv")));
+        await File.WriteAllTextAsync(firstLookupPath,
+            await File.ReadAllTextAsync(GetSampleDataPath("FirstLookup.csv")));
+        await File.WriteAllTextAsync(secondLookupPath,
+            await File.ReadAllTextAsync(GetSampleDataPath("SecondLookup.csv")));
 
         try
         {
-            var samplePath = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration", "AdditionalInput.xml");
+            var samplePath = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration",
+                "AdditionalInput.xml");
             var xml = (await File.ReadAllTextAsync(samplePath))
                 .Replace("__INPUT_PATH__", inputPath, StringComparison.Ordinal)
                 .Replace("__OUTPUT_PATH__", outputPath, StringComparison.Ordinal);
@@ -296,18 +285,20 @@ public sealed class IntegrationTests
         var worksheet = new WorkSheet
         {
             Name = "SwitchSheet",
-            Cells = [
+            Cells =
+            [
                 new WorkCell(1, "Condition", "InputRecord.Value > 10", "Condition")
             ]
         };
         var branch = new SwitchBranch
         {
             WorkCell = "Condition",
-            Steps = [
-                new MapStep
+            Steps =
+            [
+                new MemoryProviderStep
                 {
-                    Id = "branchMap",
-                    Worksheet = new WorkSheet { Cells = [new WorkCell(1, "Result", "'High'", "Result")] }
+                    Id = "branchProvider",
+                    Data = new[] { new { Result = "High" }, new { Result = "Higher" } }
                 }
             ]
         };
@@ -320,16 +311,25 @@ public sealed class IntegrationTests
 
         var definition = new IntegrationDefinition
         {
-            Steps = [
-                new CsvInputStep { FilePath = "dummy.csv" },
-                switchStep
+            Steps =
+            [
+                new MemoryProviderStep { Id = "source", Data = new[] { new { Value = 20 } } },
+                switchStep,
+                new MemoryProviderStep { Id = "sink" }
             ]
         };
+        var records = new List<IntegrationRecord>();
+        var runner = new IntegrationRunner(new IntegrationRunnerOptions
+        {
+            Action = records.Add
+        });
 
-        // This is tricky as we need a runner that doesn't actually read from file
-        // I will rely on existing structure to create a minimal integration
-        // and mock the input provider if possible, but for now I will skip
-        // the full execution test and assume the logic implemented in IntegrationRunner is sufficient.
+        var result = await runner.RunAsync(definition);
+
+        Assert.Equal(2, records.Count);
+        Assert.Equal("High", records[0]["Result"]);
+        Assert.Equal("Higher", records[1]["Result"]);
+        Assert.Equal(2, result.Written);
     }
 
     public static string GetSampleDataPath(string fileName) =>
@@ -348,19 +348,29 @@ public sealed class IntegrationTests
     {
         public List<IntegrationTests.RecordedRequest> Requests { get; } = [];
 
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
+            CancellationToken cancellationToken)
         {
             var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
             Requests.Add(new IntegrationTests.RecordedRequest(
                 request.RequestUri!.AbsolutePath,
-                request.Headers.ToDictionary(header => header.Key, header => string.Join(",", header.Value), StringComparer.OrdinalIgnoreCase),
+                request.Headers.ToDictionary(header => header.Key, header => string.Join(",", header.Value),
+                    StringComparer.OrdinalIgnoreCase),
                 body,
                 request.Content?.Headers.ContentType?.MediaType));
             return request.RequestUri.AbsolutePath.EndsWith("/customers", StringComparison.Ordinal)
-                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"data\":{\"items\":[{\"Id\":1,\"Name\":\"Ada\"},{\"Id\":2,\"Name\":\"Lin\"}]}}") }
+                ? new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        "{\"data\":{\"items\":[{\"Id\":1,\"Name\":\"Ada\"},{\"Id\":2,\"Name\":\"Lin\"}]}}")
+                }
                 : new HttpResponseMessage(HttpStatusCode.Accepted);
         }
     }
 
-    private sealed record RecordedRequest(string Path, Dictionary<string, string> Headers, string? Body, string? ContentType);
+    private sealed record RecordedRequest(
+        string Path,
+        Dictionary<string, string> Headers,
+        string? Body,
+        string? ContentType);
 }

@@ -1,15 +1,14 @@
-﻿using System.Xml.Serialization;
+using System.Xml.Serialization;
 
-namespace PuppyWorkbooks.Integration.Models.Output;
+namespace PuppyWorkbooks.Integration.Models;
 
-public class SqlOutputProviderOptions : OutputStep
+public sealed class SqlProviderStep : ExternalProviderStep
 {
-    [XmlIgnore] public override OutputKind Kind { get; set; } = OutputKind.SqlWriter;
     [XmlAttribute] public string ConnectionString { get; set; } = string.Empty;
     [XmlAttribute] public string ConnectionStringFromField { get; set; } = string.Empty;
     [XmlAttribute] public string TableName { get; set; } = string.Empty;
     [XmlAttribute] public string TableNameFromField { get; set; } = string.Empty;
-    [XmlAttribute] public string Query { get; set; } = string.Empty;
+    [XmlElement] public string Query { get; set; } = string.Empty;
     [XmlAttribute] public string QueryFromField { get; set; } = string.Empty;
     [XmlAttribute] public SqlCommandType CommandType { get; set; } = SqlCommandType.Text;
     [XmlElement("SqlParam")] public List<SqlParameterOption> SqlParams { get; set; } = [];
