@@ -29,11 +29,12 @@
             </Worksheet>
         </Map>
 
-        <SqlOutput Id="sqlEpisodes" ConnectionString="Data Source=.\sqlexpress;Initial Catalog=AutomatedTESTS_PodcastsManager;Integrated Security=True;Encrypt=True;TrustServerCertificate=True;" 
-                   CommandType="StoredProcedure" Query="[api].[spPublishEpisode]" >
+        <SqlProvider Id="sqlEpisodes" ConnectionString="Data Source=.\sqlexpress;Initial Catalog=AutomatedTESTS_PodcastsManager;Integrated Security=True;Encrypt=True;TrustServerCertificate=True;"
+                   CommandType="StoredProcedure">
+            <Query>[api].[spPublishEpisode]</Query>
             <SqlParam Name="Title" FromField="Title"/>
             <SqlParam Name="Description" FromField="InitialDescription"/>
             <SqlParam Name="AudioFilePath" FromField="FilePath"/>
-        </SqlOutput>
+        </SqlProvider>
     </Steps>
 </Integration>

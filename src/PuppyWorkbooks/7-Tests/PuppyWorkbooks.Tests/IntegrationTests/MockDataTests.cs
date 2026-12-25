@@ -1,5 +1,6 @@
 ﻿using PuppyWorkbooks.Integration;
 using PuppyWorkbooks.Integration.Engine;
+using PuppyWorkbooks.Integration.Models;
 using PuppyWorkbooks.Integration.Models.Input;
 
 namespace PuppyWorkbooks.Tests.IntegrationTests;
@@ -28,7 +29,8 @@ public sealed class MockDataTests
         var directory = "./PuppyWorkbooks-" + Guid.NewGuid().ToString("N");
         Directory.CreateDirectory(directory);
         var mockCsvPath = Path.Combine(directory, "mock.csv");
-        await File.WriteAllTextAsync(mockCsvPath, await File.ReadAllTextAsync(IntegrationTests.GetSampleDataPath("MockCsvInput.csv")));
+        await File.WriteAllTextAsync(mockCsvPath,
+            await File.ReadAllTextAsync(IntegrationTests.GetSampleDataPath("MockCsvInput.csv")));
 
         try
         {
@@ -78,30 +80,31 @@ public sealed class MockDataTests
             UseMockDataForSteps = "otherInputStep"
         });
 
-        // Since step ID doesn't match and ConnectionFactory is not configured, it should throw the standard SQL input exception
+        // Since step ID doesn't match and ConnectionFactory is not configured, it should throw the standard SQL provider exception
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => runner.RunAsync(definition));
-        Assert.Contains("SQL input requires ConnectionFactory", ex.Message);
+        Assert.Contains("SQL provider requires ConnectionFactory", ex.Message);
     }
 
     [Fact]
     public void IntegrationXmlSerializer_LoadsMockDataFromVariousXmlFormats()
     {
-        var xmlPath = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration", "MockDataVariousFormats.xml");
+        var xmlPath = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration",
+            "MockDataVariousFormats.xml");
         var xml = File.ReadAllText(xmlPath);
 
         var serializer = new IntegrationXmlSerializer();
         var definition = serializer.Deserialize(xml, AppContext.BaseDirectory);
 
-        var step1 = (InputStep)definition.Steps[0];
+        var step1 = (ExternalProviderStep)definition.Steps[0];
         Assert.Contains("Alice,10", step1.MockCsv);
 
-        var step2 = (InputStep)definition.Steps[1];
+        var step2 = (ExternalProviderStep)definition.Steps[1];
         Assert.Contains("Bob,20", step2.MockData);
 
-        var step3 = (InputStep)definition.Steps[2];
+        var step3 = (ExternalProviderStep)definition.Steps[2];
         Assert.True(File.Exists(step3.MockCsvFilePath));
 
-        var step4 = (InputStep)definition.Steps[3];
+        var step4 = (ExternalProviderStep)definition.Steps[3];
         Assert.True(File.Exists(step4.MockCsvFilePath));
     }
 
@@ -164,7 +167,8 @@ public sealed class MockDataTests
 
         try
         {
-            var xmlPath = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration", "MockDeferredOutput.xml");
+            var xmlPath = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration",
+                "MockDeferredOutput.xml");
             var xml = (await File.ReadAllTextAsync(xmlPath))
                 .Replace("__OUTPUT_PATH__", outputPath.Replace("\\", "/"), StringComparison.Ordinal);
             var definition = new IntegrationXmlSerializer().Deserialize(xml);
@@ -257,7 +261,8 @@ public sealed class MockDataTests
         var directory = "./PuppyWorkbooks-" + Guid.NewGuid().ToString("N");
         Directory.CreateDirectory(directory);
         var jsonFile = Path.Combine(directory, "mock_response.json");
-        await File.WriteAllTextAsync(jsonFile, await File.ReadAllTextAsync(IntegrationTests.GetSampleDataPath("HttpMockResponse.json")));
+        await File.WriteAllTextAsync(jsonFile,
+            await File.ReadAllTextAsync(IntegrationTests.GetSampleDataPath("HttpMockResponse.json")));
 
         try
         {
@@ -283,7 +288,8 @@ public sealed class MockDataTests
     [Fact]
     public void IntegrationXmlSerializer_LoadsMultipleMockDataSources_FromDirectAndContainerTags()
     {
-        var xmlPath = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration", "MultipleMockDataSources.xml");
+        var xmlPath = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration",
+            "MultipleMockDataSources.xml");
         var xml = File.ReadAllText(xmlPath);
 
         var serializer = new IntegrationXmlSerializer();
@@ -296,7 +302,7 @@ public sealed class MockDataTests
         Assert.Contains("Alice,10", step1.MockDataSources["ScenarioA"].Content);
         Assert.True(File.Exists(step1.MockDataSources["ScenarioB"].FilePath));
 
-        var step2 = (InputStep)definition.Steps[1];
+        var step2 = (HttpProviderStep)definition.Steps[1];
         Assert.Equal(2, step2.MockDataSources.Count);
         Assert.True(step2.MockDataSources.ContainsKey("Scenario1"));
         Assert.True(step2.MockDataSources.ContainsKey("Scenario2"));

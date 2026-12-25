@@ -22,7 +22,7 @@ public sealed class MemoryOutputTests
     public async Task MemoryOutputProvider_DirectCall_InvokesAction()
     {
         var records = new List<IntegrationRecord>();
-        var provider = new MemoryOutputProvider(record => records.Add(record));
+        var provider = new MemoryProvider(null, record => records.Add(record));
 
         var inputRecord = new IntegrationRecord(new Dictionary<string, object?>
         {
@@ -30,7 +30,11 @@ public sealed class MemoryOutputTests
             ["Name"] = "Widget"
         });
 
-        var status = await provider.WriteAsync(inputRecord);
+        await foreach (var _ in provider.IngestRowAsync(inputRecord))
+        {
+        }
+
+        var status = ((IExternalDataStep)provider).LastOutputStatus!;
 
         Assert.True(status.Succeeded);
         Assert.Equal(1, status.AffectedRows);
@@ -42,13 +46,17 @@ public sealed class MemoryOutputTests
     [Fact]
     public async Task MemoryOutputProvider_WithNullAction_SucceedsWithoutException()
     {
-        var provider = new MemoryOutputProvider();
+        var provider = new MemoryProvider();
         var inputRecord = new IntegrationRecord(new Dictionary<string, object?>
         {
             ["Id"] = 1
         });
 
-        var status = await provider.WriteAsync(inputRecord);
+        await foreach (var _ in provider.IngestRowAsync(inputRecord))
+        {
+        }
+
+        var status = ((IExternalDataStep)provider).LastOutputStatus!;
 
         Assert.True(status.Succeeded);
         Assert.Equal(1, status.AffectedRows);
@@ -69,8 +77,8 @@ public sealed class MemoryOutputTests
             Name = "ProgrammaticMemoryTest",
             Steps = new List<IntegrationStep>
             {
-                new MemoryInputStep { Id = "source", Data = orders },
-                new MemoryOutputStep { Id = "sink" }
+                new MemoryProviderStep { Id = "source", Data = orders },
+                new MemoryProviderStep { Id = "sink" }
             }
         };
 
@@ -93,14 +101,14 @@ public sealed class MemoryOutputTests
     public async Task IntegrationRunner_XmlDeserialization_MemoryOutputElement_YieldsRows()
     {
         var xml = """
-            <?xml version="1.0" encoding="utf-8"?>
-            <Integration Name="MemoryOutputXmlTest">
-                <Steps>
-                    <MemoryInput Id="source" />
-                    <MemoryOutput Id="sink" />
-                </Steps>
-            </Integration>
-            """;
+                  <?xml version="1.0" encoding="utf-8"?>
+                  <Integration Name="MemoryOutputXmlTest">
+                      <Steps>
+                          <MemoryProvider Id="source" />
+                          <MemoryProvider Id="sink" />
+                      </Steps>
+                  </Integration>
+                  """;
 
         var serializer = new IntegrationXmlSerializer();
         var definition = serializer.Deserialize(xml);
@@ -121,17 +129,17 @@ public sealed class MemoryOutputTests
     }
 
     [Fact]
-    public async Task IntegrationRunner_XmlDeserialization_IOOutputKindMemoryWriter_YieldsRows()
+    public async Task IntegrationRunner_XmlDeserialization_MemoryProvider_YieldsRows()
     {
         var xml = """
-            <?xml version="1.0" encoding="utf-8"?>
-            <Integration Name="IOMemoryWriterXmlTest">
-                <Steps>
-                    <MemoryInput Id="source" />
-                    <IOOutput Id="sink" Kind="MemoryWriter" />
-                </Steps>
-            </Integration>
-            """;
+                  <?xml version="1.0" encoding="utf-8"?>
+                  <Integration Name="IOMemoryWriterXmlTest">
+                      <Steps>
+                          <MemoryProvider Id="source" />
+                          <MemoryProvider Id="sink" />
+                      </Steps>
+                  </Integration>
+                  """;
 
         var serializer = new IntegrationXmlSerializer();
         var definition = serializer.Deserialize(xml);
@@ -161,20 +169,20 @@ public sealed class MemoryOutputTests
         try
         {
             var xml = """
-                <?xml version="1.0" encoding="utf-8"?>
-                <Integration Name="CliMemoryOutputTest">
-                    <Steps>
-                        <SqlInput Id="sqlInput" ConnectionString="Server=invalid;">
-                            <MockCsv>
-                Id,Name
-                10,Gadget
-                20,Gizmo
-                            </MockCsv>
-                        </SqlInput>
-                        <MemoryOutput Id="sink" />
-                    </Steps>
-                </Integration>
-                """;
+                      <?xml version="1.0" encoding="utf-8"?>
+                      <Integration Name="CliMemoryOutputTest">
+                          <Steps>
+                              <SqlProvider Id="sqlInput" ConnectionString="Server=invalid;">
+                                  <MockCsv>
+                      Id,Name
+                      10,Gadget
+                      20,Gizmo
+                                  </MockCsv>
+                              </SqlProvider>
+                              <MemoryProvider Id="sink" />
+                          </Steps>
+                      </Integration>
+                      """;
 
             await File.WriteAllTextAsync(integrationXmlPath, xml);
 
@@ -243,16 +251,15 @@ public sealed class MemoryOutputTests
             Name = "RoundTripMemory",
             Steps = new List<IntegrationStep>
             {
-                new MemoryInputStep { Id = "in" },
-                new MemoryOutputStep { Id = "out" }
+                new MemoryProviderStep { Id = "in" },
+                new MemoryProviderStep { Id = "out" }
             }
         };
 
         var xml = serializer.Serialize(definition);
         var roundTripped = serializer.Deserialize(xml);
 
-        var outputStep = Assert.IsType<MemoryOutputStep>(roundTripped.Steps[1]);
+        var outputStep = Assert.IsType<MemoryProviderStep>(roundTripped.Steps[1]);
         Assert.Equal("out", outputStep.Id);
-        Assert.Equal(OutputKind.MemoryWriter, outputStep.Kind);
     }
 }

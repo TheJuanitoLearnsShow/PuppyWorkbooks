@@ -17,4 +17,25 @@
       <PackageReference Include="Azure.Messaging.ServiceBus" Version="7.20.1" />
     </ItemGroup>
 
+    <ItemGroup>
+      <Compile Remove="Models\ExternalProviderOperation.cs" />
+      <Compile Remove="Models\Input\HttpInputProviderOptions.cs" />
+      <Compile Remove="Models\Input\HttpInputStep.cs" />
+      <Compile Remove="Models\Input\MemoryInputProviderOptions.cs" />
+      <Compile Remove="Models\Input\MemoryInputStep.cs" />
+      <Compile Remove="Models\Input\SqlInputProviderOptions.cs" />
+      <Compile Remove="Models\Input\SqlInputStep.cs" />
+      <Compile Remove="Models\Output\HttpOutputProviderOptions.cs" />
+      <Compile Remove="Models\Output\HttpOutputStep.cs" />
+      <Compile Remove="Models\Output\MemoryOutputProviderOptions.cs" />
+      <Compile Remove="Models\Output\MemoryOutputStep.cs" />
+      <Compile Remove="Models\Output\SqlOutputProviderOptions.cs" />
+      <Compile Remove="Models\Output\SqlOutputStep.cs" />
+      <Compile Remove="Providers\HttpInputProvider.cs" />
+      <Compile Remove="Providers\HttpOutputProvider.cs" />
+      <Compile Remove="Providers\MemoryOutputProvider.cs" />
+      <Compile Remove="Providers\SqlInputProvider.cs" />
+      <Compile Remove="Providers\SqlOutputProvider.cs" />
+    </ItemGroup>
+
 </Project>

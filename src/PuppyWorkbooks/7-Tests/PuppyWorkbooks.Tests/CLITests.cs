@@ -20,7 +20,7 @@ public class CLITests
     {
         var worker = new WorkbooksWorker(new ExecutionSettings
         {
-            WorkbookPaths = [ "SampleFiles/TestWorkbook.xml" ],
+            WorkbookPaths = ["SampleFiles/TestWorkbook.xml"],
             InputData = new Dictionary<string, string>
             {
                 { "TestAgeInput", "50" }
@@ -35,7 +35,7 @@ public class CLITests
     {
         var worker = new WorkbooksWorker(new ExecutionSettings
         {
-            WorkbookPaths = [ "SampleFiles/Integration/Reduce.xml" ]
+            WorkbookPaths = ["SampleFiles/Integration/Reduce.xml"]
         });
         await worker.StartAsync(CancellationToken.None);
     }
@@ -48,12 +48,14 @@ public class CLITests
         var inputPath = Path.Combine(directory, "input.csv");
         var outputPath = Path.Combine(directory, "output.csv");
         var integrationXmlPath = Path.Combine(directory, "integration.xml");
-        var sampleInputPath = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration", "SampleData", "StandardInput.csv");
+        var sampleInputPath = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration", "SampleData",
+            "StandardInput.csv");
         await File.WriteAllTextAsync(inputPath, await File.ReadAllTextAsync(sampleInputPath));
 
         try
         {
-            var xmlSourcePath = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration", "TestIntegration.xml");
+            var xmlSourcePath = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration",
+                "TestIntegration.xml");
             var xml = (await File.ReadAllTextAsync(xmlSourcePath))
                 .Replace("__INPUT_PATH__", inputPath.Replace("\\", "/"), StringComparison.Ordinal)
                 .Replace("__OUTPUT_PATH__", outputPath.Replace("\\", "/"), StringComparison.Ordinal);
@@ -105,17 +107,17 @@ public class CLITests
         try
         {
             await File.WriteAllTextAsync(worksheetPath, """
-                                                    <WorkSheet>
-                                                      <Cells>
-                                                        <WorkCell><Id>1</Id><Name>LessThan</Name><Formula>1 &lt; 2</Formula></WorkCell>
-                                                      </Cells>
-                                                    </WorkSheet>
-                                                    """);
+                                                        <WorkSheet>
+                                                          <Cells>
+                                                            <WorkCell><Id>1</Id><Name>LessThan</Name><Formula>1 &lt; 2</Formula></WorkCell>
+                                                          </Cells>
+                                                        </WorkSheet>
+                                                        """);
             await File.WriteAllTextAsync(childPath, """
                                                     <Integration Name="Child Integration">
                                                       <Steps>
-                                                        <MemoryInput Id="source" />
-                                                        <MemoryOutput Id="sink" />
+                                                        <MemoryProvider Id="source" />
+                                                        <MemoryProvider Id="sink" />
                                                       </Steps>
                                                     </Integration>
                                                     """);
@@ -202,7 +204,8 @@ public class CLITests
 
         try
         {
-            var xmlSourcePath = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration", "CliMockDataAll.xml");
+            var xmlSourcePath =
+                Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration", "CliMockDataAll.xml");
             var xml = (await File.ReadAllTextAsync(xmlSourcePath))
                 .Replace("__OUTPUT_PATH__", outputPath.Replace("\\", "/"), StringComparison.Ordinal);
             await File.WriteAllTextAsync(integrationXmlPath, xml);

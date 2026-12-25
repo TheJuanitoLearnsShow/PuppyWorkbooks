@@ -58,9 +58,11 @@ Add new step (ForEach) that yields input rows from a PowerFX table from the curr
 
 
 ==========
-Providers should not be separated into Input and Output providers. Instead, a "provider" step should be able to take input rows (even a dumy row if it is the first step in the integration) and output rows. CSV and JSON providers might be tricky as there is a difference between reading a file and wrriting a file. For those, the reading and wrtigin can still be separate classes, but implementing the same common "IExternalDataStep" that takes in one IntegrationRecord row (or null) and yields multiple IntegrationRecord to the integration stream. 
+Providers should not be separated into Input and Output providers. Instead, a "provider" step should be able to take input rows (even a dummy row if it is the first step in the integration) and output rows. CSV and JSON providers might be tricky as there is a difference between reading a file and writing a file. For those, the reading and writigin can still be separate classes, but implementing the same common "IExternalDataStep" that takes in one IntegrationRecord row (or null) and yields multiple IntegrationRecord to the integration stream. 
 
-For file based data providers, such as CSV, have the two exisitng separate classes implement IExternalDataStep. In th eoutput case, it can still yield the output stats but under the new signature.
+For file based data providers, such as CSV, have the two existing separate classes implement IExternalDataStep. In the output case, yield the same row it ingested but appending the line number field and file path to which it went. 
+
+You may remove the output classes that make no sense with the new pattern. You will still need to keep the file output ones because it does make a difference between regarding a file and outputting a file
 
 NO THIS IS NOT GOING TO WORJ BECASUE OF THE BULK INOUT OF ROWS (I.E. A CSV FILE getting 1K rows to write as inout, unless we write one line at the time and close the output when the whole integration ends)
 

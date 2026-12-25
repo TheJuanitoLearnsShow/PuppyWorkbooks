@@ -1,21 +1,21 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Integration Name="Mock Formats" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../3-Services/PuppyWorkbooks.Integration/Schemas/Integration.xsd">
     <Steps>
-        <SqlInput Id="step1" ConnectionString="conn1">
+        <SqlProvider Id="step1" ConnectionString="conn1">
             <MockCsv>
 Name,Amount
 Alice,10
             </MockCsv>
-        </SqlInput>
-        <SqlInput Id="step2" ConnectionString="conn2">
+        </SqlProvider>
+        <SqlProvider Id="step2" ConnectionString="conn2">
             <MockData>
 Name,Amount
 Bob,20
             </MockData>
-        </SqlInput>
-        <SqlInput Id="step3" ConnectionString="conn3" MockCsvFilePath="SampleFiles/Input1.csv" />
-        <SqlInput Id="step4" ConnectionString="conn4">
+        </SqlProvider>
+        <SqlProvider Id="step3" ConnectionString="conn3" MockCsvFilePath="SampleFiles/Input1.csv" />
+        <SqlProvider Id="step4" ConnectionString="conn4">
             <MockCsv FilePath="SampleFiles/Input1.csv" />
-        </SqlInput>
+        </SqlProvider>
     </Steps>
 </Integration>

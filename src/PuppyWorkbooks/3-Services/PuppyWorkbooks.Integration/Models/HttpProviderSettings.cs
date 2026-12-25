@@ -2,7 +2,7 @@ using System.Xml.Serialization;
 
 namespace PuppyWorkbooks.Integration.Models;
 
-/// <summary>Settings shared by HTTP input and output providers.</summary>
+/// <summary>Settings shared by HTTP provider steps.</summary>
 public sealed class HttpProviderSettings
 {
     [XmlAttribute] public string Name { get; set; } = string.Empty;
@@ -20,6 +20,7 @@ public sealed class HttpProviderSettings
     [XmlAttribute] public string OAuthHttpClientName { get; set; } = string.Empty;
     [XmlAttribute] public string ClientCertificateThumbprint { get; set; } = string.Empty;
     [XmlAttribute] public string ClientCertificateThumbprintFromField { get; set; } = string.Empty;
+
     [XmlArray("Headers")]
     [XmlArrayItem("Header")]
     public List<HttpHeader> Headers { get; set; } = [];
@@ -37,7 +38,10 @@ public sealed class HttpProviderSettings
     public bool ShouldSerializeOAuthTokenUrlFromField() => !string.IsNullOrWhiteSpace(OAuthTokenUrlFromField);
     public bool ShouldSerializeOAuthHttpClientName() => !string.IsNullOrWhiteSpace(OAuthHttpClientName);
     public bool ShouldSerializeClientCertificateThumbprint() => !string.IsNullOrWhiteSpace(ClientCertificateThumbprint);
-    public bool ShouldSerializeClientCertificateThumbprintFromField() => !string.IsNullOrWhiteSpace(ClientCertificateThumbprintFromField);
+
+    public bool ShouldSerializeClientCertificateThumbprintFromField() =>
+        !string.IsNullOrWhiteSpace(ClientCertificateThumbprintFromField);
+
     public bool ShouldSerializeHeaders() => Headers.Count > 0;
 }
 
