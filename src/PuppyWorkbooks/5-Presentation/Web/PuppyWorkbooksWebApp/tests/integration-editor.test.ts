@@ -129,7 +129,7 @@ describe("IntegrationRunClient", () => {
 });
 
 describe("IntegrationEditorElement", () => {
-  it("loads step choices and adds the selected type to the editor", async () => {
+  it("updates the delete button as steps are selected, deleted, and loaded", async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = async () => new Response(schema, { headers: { "Content-Type": "application/xml" } });
     let editor: HTMLElement | null = null;
@@ -140,12 +140,34 @@ describe("IntegrationEditorElement", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       const stepType = editor.querySelector<HTMLSelectElement>('[data-role="step-type"]');
+      const deleteButton = editor.querySelector<HTMLButtonElement>('[data-action="delete-step"]');
       assert.ok(stepType?.querySelector('option[value="CsvInput"]'));
+      assert.ok(deleteButton);
+      assert.equal(deleteButton.disabled, true);
       stepType.value = "CsvInput";
       editor.querySelector<HTMLButtonElement>('[data-action="add-step"]')?.click();
 
       assert.equal(editor.querySelectorAll(".integration-step-item").length, 1);
       assert.match(editor.querySelector(".integration-step-item")?.textContent ?? "", /csvInput1/);
+      assert.equal(deleteButton.disabled, false);
+
+      stepType.value = "CsvInput";
+      editor.querySelector<HTMLButtonElement>('[data-action="add-step"]')?.click();
+      editor.querySelector<HTMLButtonElement>('[data-action="select-step"][data-index="0"]')?.click();
+      assert.equal(deleteButton.disabled, false);
+
+      deleteButton.click();
+      assert.equal(editor.querySelectorAll(".integration-step-item").length, 1);
+      assert.equal(deleteButton.disabled, false);
+      deleteButton.click();
+      assert.equal(editor.querySelectorAll(".integration-step-item").length, 0);
+      assert.equal(deleteButton.disabled, true);
+
+      const loadXml = (editor as unknown as { loadXml(xml: string): void }).loadXml.bind(editor);
+      loadXml("<Integration><Steps><CsvInput Id=\"loaded\" /></Steps></Integration>");
+      assert.equal(deleteButton.disabled, false);
+      loadXml("<Integration><Steps /></Integration>");
+      assert.equal(deleteButton.disabled, true);
     } finally {
       editor?.remove();
       globalThis.fetch = originalFetch;

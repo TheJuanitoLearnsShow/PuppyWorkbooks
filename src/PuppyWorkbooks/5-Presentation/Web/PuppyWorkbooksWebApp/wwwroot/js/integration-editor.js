@@ -175,6 +175,9 @@ class IntegrationEditorElement extends HTMLElement {
     }
     renderDocument() {
         this.dataset.mobileView = this.mobileView;
+        const deleteButton = this.querySelector('[data-action="delete-step"]');
+        if (deleteButton)
+            deleteButton.disabled = this.selectedStep === null;
         const nameInput = this.querySelector('[data-role="integration-name"]');
         if (nameInput && document.activeElement !== nameInput)
             nameInput.value = this.root?.getAttribute("Name") ?? "";

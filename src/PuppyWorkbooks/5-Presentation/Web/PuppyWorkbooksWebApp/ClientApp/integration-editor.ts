@@ -193,6 +193,8 @@ class IntegrationEditorElement extends HTMLElement {
 
   private renderDocument(): void {
     this.dataset.mobileView = this.mobileView;
+    const deleteButton = this.querySelector<HTMLButtonElement>('[data-action="delete-step"]');
+    if (deleteButton) deleteButton.disabled = this.selectedStep === null;
     const nameInput = this.querySelector<HTMLInputElement>('[data-role="integration-name"]');
     if (nameInput && document.activeElement !== nameInput) nameInput.value = this.root?.getAttribute("Name") ?? "";
     this.renderStepList();
