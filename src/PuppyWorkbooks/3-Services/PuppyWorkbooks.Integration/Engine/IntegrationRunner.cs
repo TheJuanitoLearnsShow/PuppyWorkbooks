@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using PuppyWorkbooks.Integration.Engine.WorksheetSteps;
 using PuppyWorkbooks.Integration.Models;
 using PuppyWorkbooks.Integration.Models.Input;
 using PuppyWorkbooks.Integration.Models.Output;
@@ -12,12 +13,16 @@ namespace PuppyWorkbooks.Integration.Engine;
 
 public sealed class IntegrationRunner
 {
-    private readonly WorkbookInterpreter _interpreter = new();
     private readonly IntegrationRunnerOptions _options;
     private readonly MockManager _mockManager;
     private SecretManager? _secretManager;
     private TelemetryManager _telemetryManager = new TelemetryManager();
 
+    private readonly MapStepRunner _mapStepRunner = new ();
+    private readonly FilterStepRunner _filterStepRunner = new ();
+    private readonly ReduceStepRunner _reduceStepRunner = new ();
+    private readonly SortStepRunner _sortStepRunner = new ();
+    
     public IntegrationRunner(IntegrationRunnerOptions? options = null)
     {
         _options = options ?? new();
@@ -163,7 +168,7 @@ public sealed class IntegrationRunner
                             .ToList();
                     }
 
-                    foreach (var pending in ExecuteSortStep(sortStep, records))
+                    foreach (var pending in _sortStepRunner.ExecuteSortStep(sortStep, records))
                     {
                         var sortDebug = IntegrationDebugger.InitializeSortDebugStep(sortStep, isDebug,
                             pending.Record);
@@ -295,14 +300,14 @@ public sealed class IntegrationRunner
                         break;
 
                     case MapStep map:
-                        var (mapRecord, mapDebug) = await ExecuteMapStep(map, record, isDebug, cancellationToken);
+                        var (mapRecord, mapDebug) = await _mapStepRunner.ExecuteMapStep(map, record, isDebug, cancellationToken);
                         IntegrationDebugger.DebugWorksheetStep(mapDebug, rowDebug);
                         await ProcessStepsAsync(stepIndex + 1, mapRecord, rowDebug, sourceRecord);
                         break;
 
                     case FilterStep filter:
                         var (keepFilter, filterDebug) =
-                            await ExecuteFilterStep(filter, record, isDebug, cancellationToken);
+                            await _filterStepRunner.ExecuteFilterStep(filter, record, isDebug, cancellationToken);
                         IntegrationDebugger.DebugWorksheetStep(filterDebug, rowDebug);
                         if (!keepFilter)
                         {
@@ -329,7 +334,7 @@ public sealed class IntegrationRunner
                         }
 
                         var (reduceRecord, nextState, reduceDebug) =
-                            await ExecuteReduceStep(reduce, record, currentState, isDebug, cancellationToken);
+                            await _reduceStepRunner.ExecuteReduceStep(reduce, record, currentState, isDebug, cancellationToken);
                         statesForStep[groupKey] = nextState;
                         IntegrationDebugger.DebugWorksheetStep(reduceDebug, rowDebug);
                         await ProcessStepsAsync(stepIndex + 1, reduceRecord, rowDebug, sourceRecord);
@@ -781,99 +786,7 @@ public sealed class IntegrationRunner
         };
     }
 
-
-    private async Task<(IntegrationRecord Record, IntegrationStepDebug? Debug)> ExecuteMapStep(
-        MapStep step,
-        IntegrationRecord record,
-        bool isDebug,
-        CancellationToken token)
-    {
-        var values = await EvaluateCells(step.Worksheet, record, token);
-        var stepDebug = isDebug
-            ? new IntegrationStepDebug
-            {
-                Id = step.Id,
-                StepType = "Map",
-                Cells = values
-            }
-            : null;
-        return (new IntegrationRecord(values), stepDebug);
-    }
-
-    private async Task<(bool ShouldKeepRecord, IntegrationStepDebug? Debug)> ExecuteFilterStep(
-        FilterStep step,
-        IntegrationRecord record,
-        bool isDebug,
-        CancellationToken token)
-    {
-        var values = await EvaluateCells(step.Worksheet, record, token);
-        var stepDebug = IntegrationDebugger.InitializeFilterDebug(step, isDebug, values);
-        var last = values.Values.LastOrDefault();
-        var keep = ValueBinder.ToBoolean(last);
-        var shouldKeep = step.KeepWhenTrue ? keep : !keep;
-        return (shouldKeep, stepDebug);
-    }
-
-    private async Task<(IntegrationRecord Record, object? State, IntegrationStepDebug? Debug)> ExecuteReduceStep(
-        ReduceStep step,
-        IntegrationRecord record,
-        object? state,
-        bool isDebug,
-        CancellationToken token)
-    {
-        var values = await EvaluateCells(step.Worksheet, record, token,
-            new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["State"] = state });
-        var stepDebug = IntegrationDebugger.InitializeReduceDebugStep(step, isDebug, values);
-        var next = values.TryGetValue(step.OutputField, out var fieldVal)
-            ? fieldVal
-            : values.Values.LastOrDefault();
-        var recordResult = ValueBinder.CreateStateRecord(step.OutputField, next);
-        if (!string.IsNullOrWhiteSpace(step.GroupByField))
-        {
-            if (record.Values.TryGetValue(step.GroupByField, out var groupVal) &&
-                !recordResult.Values.ContainsKey(step.GroupByField))
-            {
-                recordResult[step.GroupByField] = groupVal;
-            }
-        }
-
-        return (recordResult, next, stepDebug);
-    }
-
-    private static List<PendingSortRecord> ExecuteSortStep(SortStep step, List<PendingSortRecord> records)
-    {
-        foreach (var pending in records)
-        {
-            if (!TryGetSortValue(pending.Record, step.Field, out _))
-                throw new InvalidOperationException(
-                    $"Sort '{step.Id}' references missing field '{step.Field}'.");
-        }
-
-        var sorted = step.Descending
-            ? records.OrderByDescending(pending => GetSortValue(pending.Record, step.Field), SortValueComparer.Instance)
-            : records.OrderBy(pending => GetSortValue(pending.Record, step.Field), SortValueComparer.Instance);
-        return sorted.ToList();
-    }
-
-    private static object? GetSortValue(IntegrationRecord record, string fieldName)
-    {
-        TryGetSortValue(record, fieldName, out var value);
-        return value;
-    }
-
-    private static bool TryGetSortValue(IntegrationRecord record, string fieldName, out object? value)
-    {
-        foreach (var field in record.Values)
-        {
-            if (!string.Equals(field.Key, fieldName, StringComparison.OrdinalIgnoreCase)) continue;
-            value = field.Value;
-            return true;
-        }
-
-        value = null;
-        return false;
-    }
-
+    private readonly ValueBinder _valueBinder = new ValueBinder();
     private async Task<(List<IntegrationRecord> Records, bool Excluded, IntegrationStepDebug? Debug)> ExecuteSwitchStep(
         SwitchStep step,
         IntegrationRecord record,
@@ -882,7 +795,7 @@ public sealed class IntegrationRunner
         CancellationToken token,
         Action<int> addWritten)
     {
-        var values = await EvaluateCells(step.Worksheet, record, token);
+        var values = await _valueBinder.EvaluateCells(step.Worksheet, record, token);
         var switchDebug = IntegrationDebugger.InitializeSwitchStepDebug(step, isDebug, values);
         var records = new List<IntegrationRecord> { record };
 
@@ -907,14 +820,14 @@ public sealed class IntegrationRunner
                     switch (branchStep)
                     {
                         case MapStep map:
-                            var (mapRecord, mapDebug) = await ExecuteMapStep(map, branchRecord, isDebug, token);
+                            var (mapRecord, mapDebug) = await _mapStepRunner.ExecuteMapStep(map, branchRecord, isDebug, token);
                             nextRecords.Add(mapRecord);
                             branchDebug?.AddStep(mapDebug);
                             break;
 
                         case FilterStep filter:
                             var (keepFilter, filterDebug) =
-                                await ExecuteFilterStep(filter, branchRecord, isDebug, token);
+                                await _filterStepRunner.ExecuteFilterStep(filter, branchRecord, isDebug, token);
                             branchDebug?.AddStep(filterDebug);
                             if (keepFilter) nextRecords.Add(branchRecord);
                             break;
@@ -924,7 +837,7 @@ public sealed class IntegrationRunner
                             var branchStatesForStep = reduceStates[reduce];
                             if (!branchStatesForStep.TryGetValue(branchGroupKey, out var currentBranchState))
                                 currentBranchState = ValueBinder.ParseInitialState(reduce.InitialStateJson);
-                            var (reduceRecord, newState, reduceDebug) = await ExecuteReduceStep(reduce,
+                            var (reduceRecord, newState, reduceDebug) = await _reduceStepRunner.ExecuteReduceStep(reduce,
                                 branchRecord, currentBranchState, isDebug, token);
                             branchStatesForStep[branchGroupKey] = newState;
                             nextRecords.Add(reduceRecord);
@@ -1015,92 +928,4 @@ public sealed class IntegrationRunner
         }
     }
 
-    private async Task<Dictionary<string, object?>> EvaluateCells(WorkSheet? worksheet,
-        IntegrationRecord record, CancellationToken token,
-        IReadOnlyDictionary<string, object?>? additionalBindings = null)
-    {
-        if (worksheet is null) throw new InvalidOperationException("A worksheet is required for this step.");
-        var outputCells = worksheet.Cells
-            .Where(c => !string.IsNullOrWhiteSpace(c.Formula))
-            .ToList();
-        var copy = new WorkSheet
-        {
-            Name = worksheet.Name, Cells =
-                [.. worksheet.Cells.Select(c => new WorkCell(c.Id, c.Name, c.Formula, c.Comments))],
-            Variables = new Dictionary<string, string>(worksheet.Variables, StringComparer.OrdinalIgnoreCase)
-        };
-        ValueBinder.BindRecord(copy, record);
-        if (additionalBindings is not null)
-            foreach (var binding in additionalBindings)
-                ValueBinder.BindValue(copy, binding.Key, binding.Value);
-        var values = await _interpreter.EvaluateCellsAsync(copy, token);
-        var ordered = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-        foreach (var cell in outputCells)
-        {
-            if (values.TryGetValue(cell.Name, out var cellVal))
-            {
-                ordered[cell.Name] = cellVal;
-            }
-        }
-
-        return ordered;
-    }
-
-    private sealed record PendingSortRecord(IntegrationRecord Record, IntegrationDebugRow? RowDebug,
-        IntegrationRecord SourceRecord);
-
-    private sealed class SortValueComparer : IComparer<object?>
-    {
-        public static SortValueComparer Instance { get; } = new();
-
-        public int Compare(object? x, object? y)
-        {
-            x = NormalizeJsonValue(x);
-            y = NormalizeJsonValue(y);
-            if (ReferenceEquals(x, y)) return 0;
-            if (x is null) return -1;
-            if (y is null) return 1;
-
-            if (TryGetNumericValue(x, out var numericX) && TryGetNumericValue(y, out var numericY))
-                return numericX.CompareTo(numericY);
-
-            if (x is string textX && y is string textY)
-                return StringComparer.OrdinalIgnoreCase.Compare(textX, textY);
-
-            if (x is IComparable comparable && x.GetType().IsInstanceOfType(y))
-                return comparable.CompareTo(y);
-
-            return StringComparer.OrdinalIgnoreCase.Compare(
-                Convert.ToString(x, CultureInfo.InvariantCulture),
-                Convert.ToString(y, CultureInfo.InvariantCulture));
-        }
-
-        private static object? NormalizeJsonValue(object? value)
-        {
-            if (value is not JsonElement json) return value;
-            return json.ValueKind switch
-            {
-                JsonValueKind.String => json.GetString(),
-                JsonValueKind.Number when json.TryGetDecimal(out var number) => number,
-                JsonValueKind.Number => json.GetDouble(),
-                JsonValueKind.True => true,
-                JsonValueKind.False => false,
-                JsonValueKind.Null => null,
-                _ => json.ToString()
-            };
-        }
-
-        private static bool TryGetNumericValue(object? value, out decimal numeric)
-        {
-            var text = value switch
-            {
-                string stringValue => stringValue,
-                IConvertible convertible when value is not bool =>
-                    Convert.ToString(convertible, CultureInfo.InvariantCulture),
-                _ => null
-            };
-            return decimal.TryParse(text, NumberStyles.Float | NumberStyles.AllowThousands,
-                CultureInfo.InvariantCulture, out numeric);
-        }
-    }
 }
