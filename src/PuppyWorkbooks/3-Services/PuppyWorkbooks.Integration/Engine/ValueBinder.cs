@@ -131,4 +131,36 @@ public sealed class ValueBinder
             return ValueBinder.FormatInputValue(field.Value);
         });
     }
+    
+    private readonly WorkbookInterpreter _interpreter = new();
+    public async Task<Dictionary<string, object?>> EvaluateCells(WorkSheet? worksheet,
+        IntegrationRecord record, CancellationToken token,
+        IReadOnlyDictionary<string, object?>? additionalBindings = null)
+    {
+        if (worksheet is null) throw new InvalidOperationException("A worksheet is required for this step.");
+        var outputCells = worksheet.Cells
+            .Where(c => !string.IsNullOrWhiteSpace(c.Formula))
+            .ToList();
+        var copy = new WorkSheet
+        {
+            Name = worksheet.Name, Cells =
+                [.. worksheet.Cells.Select(c => new WorkCell(c.Id, c.Name, c.Formula, c.Comments))],
+            Variables = new Dictionary<string, string>(worksheet.Variables, StringComparer.OrdinalIgnoreCase)
+        };
+        ValueBinder.BindRecord(copy, record);
+        if (additionalBindings is not null)
+            foreach (var binding in additionalBindings)
+                ValueBinder.BindValue(copy, binding.Key, binding.Value);
+        var values = await _interpreter.EvaluateCellsAsync(copy, token);
+        var ordered = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var cell in outputCells)
+        {
+            if (values.TryGetValue(cell.Name, out var cellVal))
+            {
+                ordered[cell.Name] = cellVal;
+            }
+        }
+
+        return ordered;
+    }
 }

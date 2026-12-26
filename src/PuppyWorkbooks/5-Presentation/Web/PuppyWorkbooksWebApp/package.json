@@ -1,0 +1,13 @@
+{
+  "name": "puppyworkbooks-webapp",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "tsx --test tests/integration-editor.test.ts"
+  },
+  "devDependencies": {
+    "happy-dom": "^21.0.4",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  }
+}
