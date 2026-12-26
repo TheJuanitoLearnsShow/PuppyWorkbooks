@@ -12,6 +12,9 @@
   </Folder>
   <Folder Name="/5-Presentation/REACTOR/" />
   <Folder Name="/5-Presentation/UNO/" />
+  <Folder Name="/5-Presentation/Web/">
+    <Project Path="5-Presentation/Web/PuppyWorkbooksWebApp/PuppyWorkbooksWebApp.csproj" />
+  </Folder>
   <Folder Name="/5-Presentation/WINUI/" />
   <Folder Name="/7-Tests/">
     <Project Path="7-Tests/PuppyWorkbooks.Tests/PuppyWorkbooks.Tests.csproj" />
