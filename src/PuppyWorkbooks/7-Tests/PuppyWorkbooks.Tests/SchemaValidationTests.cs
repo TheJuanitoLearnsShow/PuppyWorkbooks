@@ -51,6 +51,7 @@ public sealed class SchemaValidationTests
     [InlineData("MultipleMockScenarios.xml")]
     [InlineData("ScenarioFallback.xml")]
     [InlineData("ServiceBusInput.xml")]
+    [InlineData("Sort.xml")]
     [InlineData("Switch.xml")]
     [InlineData("TestIntegration.xml")]
     [InlineData("TestIntegrationWithFileReferences.xml")]

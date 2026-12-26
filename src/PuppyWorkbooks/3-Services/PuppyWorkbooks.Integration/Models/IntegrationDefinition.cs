@@ -16,6 +16,7 @@ public sealed class IntegrationDefinition
     [XmlArrayItem("Map", typeof(MapStep))]
     [XmlArrayItem("Filter", typeof(FilterStep))]
     [XmlArrayItem("Reduce", typeof(ReduceStep))]
+    [XmlArrayItem("Sort", typeof(SortStep))]
     [XmlArrayItem("Switch", typeof(SwitchStep))]
     [XmlArrayItem("RunIntegration", typeof(RunIntegrationStep))]
     [XmlArrayItem("CsvInput", typeof(CsvInputStep))]

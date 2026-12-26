@@ -335,6 +335,11 @@
           <xs:documentation>Aggregation step that folds records across the stream into a state object using Power Fx, with optional grouping.</xs:documentation>
         </xs:annotation>
       </xs:element>
+      <xs:element name="Sort" type="SortStepType">
+        <xs:annotation>
+          <xs:documentation>Sorts all records reaching this step by a record field before passing them to subsequent steps.</xs:documentation>
+        </xs:annotation>
+      </xs:element>
       <xs:element name="Switch" type="SwitchStepType">
         <xs:annotation>
           <xs:documentation>Conditional routing step that evaluates worksheet boolean cells and dispatches records to matching branches.</xs:documentation>
@@ -1300,6 +1305,27 @@
     <xs:attribute name="GroupBy" type="xs:string" use="optional">
       <xs:annotation>
         <xs:documentation>Alias attribute for GroupByField.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+  </xs:complexType>
+
+  <xs:complexType name="SortStepType">
+    <xs:annotation>
+      <xs:documentation>Sorts records by a field at this point in the pipeline. Text is compared case-insensitively and numeric values numerically.</xs:documentation>
+    </xs:annotation>
+    <xs:attribute name="Id" type="xs:string" use="optional">
+      <xs:annotation>
+        <xs:documentation>Unique step identifier within the pipeline.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="Field" type="xs:string" use="required">
+      <xs:annotation>
+        <xs:documentation>Name of the record field used as the sort key.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="Descending" type="xs:boolean" use="optional" default="false">
+      <xs:annotation>
+        <xs:documentation>When true, sorts from highest to lowest; otherwise sorts from lowest to highest.</xs:documentation>
       </xs:annotation>
     </xs:attribute>
   </xs:complexType>

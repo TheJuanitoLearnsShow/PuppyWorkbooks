@@ -22,6 +22,7 @@ A worksheet's last non-empty cell is its result.
         </Cells>
       </Worksheet>
     </Filter>
+    <Sort Id="sortByName" Field="FullName" />
     <CsvOutput Id="archive" FilePath="archive.csv" />
   </Steps>
 </Integration>
@@ -116,6 +117,10 @@ Filters keep records when their final value is `true`. Reduce worksheets receive
 and the current record, and their final value becomes the configured state field. When
 `GroupByField` (or `GroupBy`) is specified on a reduce step, reduction maintains a separate
 state per distinct value of that field, yielding one resulting row per distinct group value.
+`Sort` is a pipeline-level batch step: it waits until records reach that point, then orders
+them by the configured `Field` before continuing. Sorting is stable, compares numbers
+numerically and text case-insensitively, and is ascending by default; set `Descending="true"`
+to reverse the order. It can follow map, filter, or reduce steps.
 Provider steps add `<step-id>.Status`, `<step-id>.StatusMessage`, and
 `<step-id>.AffectedRows` to the record yielded to subsequent steps.
 CSV, JSON, and XML file outputs also add `<step-id>.FilePath` and
