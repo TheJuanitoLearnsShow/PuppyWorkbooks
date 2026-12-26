@@ -64,8 +64,113 @@ public sealed class SchemaValidationTests
         ValidateXml(xmlPath, schemaPath);
     }
 
+    [Theory]
+    [InlineData("<Integration><Steps><IOInput Kind=\"CSVReader\" /></Steps></Integration>")]
+    [InlineData("<Integration><Steps><IOOutput Kind=\"CSVWriter\" /></Steps></Integration>")]
+    [InlineData("<Integration><Steps><Switch><Branch WorkCell=\"Selected\"><IOInput Kind=\"CSVReader\" /></Branch></Switch></Steps></Integration>")]
+    [InlineData("<Integration><Steps><Switch><Branch WorkCell=\"Selected\"><IOOutput Kind=\"CSVWriter\" /></Branch></Switch></Steps></Integration>")]
+    public void IntegrationSchema_RejectsLegacyGenericProviderElements(string xml)
+    {
+        var schemaPath = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration", "Integration.xsd");
+
+        Assert.NotEmpty(GetValidationErrors(xml, schemaPath));
+    }
+
+    [Fact]
+    public void IntegrationSchema_AcceptsCanonicalAttributesAndAlternateMockElements()
+    {
+        const string xml = """
+                           <Integration><Steps>
+                             <CsvInput MockCsvFilePath="mock.csv">
+                               <MockDataSources><MockData Name="Attribute" Content="Value" /><MockData Name="Inline">Name,Value
+                           Alice,1</MockData><MockData Name="File" FilePath="mock.csv" /></MockDataSources>
+                               <Mocks><Mock Name="Other">Value</Mock><MockDataSource Name="Another">Value</MockDataSource></Mocks>
+                             </CsvInput>
+                             <Map><Worksheet FilePath="Map.xml" /></Map>
+                             <Reduce GroupByField="Category" />
+                             <Switch><Branch WorkCell="Selected"><Map><Worksheet FilePath="Map.xml" /></Map><Reduce GroupByField="Category" /></Branch></Switch>
+                           </Steps></Integration>
+                           """;
+        var schemaPath = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration", "Integration.xsd");
+
+        Assert.Empty(GetValidationErrors(xml, schemaPath));
+    }
+
+    [Theory]
+    [InlineData("Path")]
+    [InlineData("File")]
+    [InlineData("Filename")]
+    [InlineData("FileName")]
+    public void IntegrationSchema_RejectsWorksheetPathAttributeAliases(string attribute)
+    {
+        var xml = $"<Integration><Steps><Map><Worksheet {attribute}=\"map.xml\" /></Map></Steps></Integration>";
+        AssertInvalidAttribute(xml, attribute);
+    }
+
+    [Fact]
+    public void IntegrationSchema_RejectsGroupByAttributeAtAnyStepDepth()
+    {
+        const string xml = """
+                           <Integration><Steps>
+                             <Reduce GroupBy="Category" />
+                             <Switch><Branch WorkCell="Selected"><Reduce GroupBy="Category" /></Branch></Switch>
+                           </Steps></Integration>
+                           """;
+        var schemaPath = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration", "Integration.xsd");
+
+        var errors = GetValidationErrors(xml, schemaPath);
+        Assert.Equal(2, errors.Count(error => error.Contains("GroupBy", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData("Key")]
+    [InlineData("Scenario")]
+    [InlineData("ScenarioName")]
+    [InlineData("Id")]
+    [InlineData("Path")]
+    [InlineData("File")]
+    [InlineData("Filename")]
+    [InlineData("FileName")]
+    [InlineData("MockCsvFilePath")]
+    [InlineData("MockFilePath")]
+    [InlineData("MockDataFilePath")]
+    [InlineData("MockPath")]
+    [InlineData("MockCsv")]
+    [InlineData("RawText")]
+    [InlineData("Text")]
+    [InlineData("Value")]
+    public void IntegrationSchema_RejectsMockAttributeAliases(string attribute)
+    {
+        var xml = $"<Integration><Steps><CsvInput><MockDataSources><MockData {attribute}=\"old\" /></MockDataSources></CsvInput></Steps></Integration>";
+        AssertInvalidAttribute(xml, attribute);
+    }
+
+    [Theory]
+    [InlineData("MockFilePath")]
+    [InlineData("MockDataFilePath")]
+    [InlineData("MockDataPath")]
+    [InlineData("MockPath")]
+    [InlineData("MockCsv")]
+    public void IntegrationSchema_RejectsStepMockPathAttributeAliases(string attribute)
+    {
+        var xml = $"<Integration><Steps><CsvInput {attribute}=\"mock.csv\" /></Steps></Integration>";
+        AssertInvalidAttribute(xml, attribute);
+    }
+
+    private static void AssertInvalidAttribute(string xml, string attribute)
+    {
+        var schemaPath = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration", "Integration.xsd");
+        Assert.Contains(GetValidationErrors(xml, schemaPath), error => error.Contains(attribute, StringComparison.Ordinal));
+    }
+
 
     private static void ValidateXml(string xmlPath, string schemaPath)
+    {
+        var xml = File.ReadAllText(xmlPath);
+        Assert.Empty(GetValidationErrors(xml, schemaPath));
+    }
+
+    private static List<string> GetValidationErrors(string xml, string schemaPath)
     {
         var schemas = new XmlSchemaSet();
         schemas.Add(null, schemaPath);
@@ -88,11 +193,11 @@ public sealed class SchemaValidationTests
             }
         };
 
-        using var reader = XmlReader.Create(xmlPath, settings);
+        using var reader = XmlReader.Create(new StringReader(xml), settings);
         while (reader.Read())
         {
         }
 
-        Assert.Empty(errors);
+        return errors;
     }
 }

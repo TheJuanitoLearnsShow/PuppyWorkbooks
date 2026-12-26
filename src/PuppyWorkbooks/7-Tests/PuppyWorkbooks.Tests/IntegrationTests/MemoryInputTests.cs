@@ -280,7 +280,7 @@ public sealed class MemoryInputTests
 <Integration Name=""CliMemoryTest"">
   <Steps>
     <MemoryProvider Id=""memInput"" />
-    <IOOutput Id=""outSink"" Kind=""JsonWriter"" FilePath=""{outputJsonFile.Replace("\\", "/")}"" />
+    <JsonOutput Id=""outSink"" FilePath=""{outputJsonFile.Replace("\\", "/")}"" />
   </Steps>
 </Integration>";
         await File.WriteAllTextAsync(integrationXmlPath, xml);
