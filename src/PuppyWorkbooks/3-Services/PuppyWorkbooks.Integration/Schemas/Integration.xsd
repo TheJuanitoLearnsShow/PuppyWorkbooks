@@ -285,11 +285,7 @@
       <xs:documentation>Ordered collection of integration steps executed sequentially in declaration order.</xs:documentation>
     </xs:annotation>
     <xs:choice minOccurs="0" maxOccurs="unbounded">
-      <xs:element name="IOInput" type="InputStepType">
-        <xs:annotation>
-          <xs:documentation>Generic or legacy input step specifying provider kind via the 'Kind' attribute.</xs:documentation>
-        </xs:annotation>
-      </xs:element>
+     
       <xs:element name="CsvInput" type="CsvInputStepType">
         <xs:annotation>
           <xs:documentation>Input step that reads tabular data from a CSV file.</xs:documentation>
@@ -345,11 +341,7 @@
           <xs:documentation>Conditional routing step that evaluates worksheet boolean cells and dispatches records to matching branches.</xs:documentation>
         </xs:annotation>
       </xs:element>
-      <xs:element name="IOOutput" type="OutputStepType">
-        <xs:annotation>
-          <xs:documentation>Generic or legacy output step specifying provider kind via the 'Kind' attribute.</xs:documentation>
-        </xs:annotation>
-      </xs:element>
+      
       <xs:element name="CsvOutput" type="CsvOutputStepType">
         <xs:annotation>
           <xs:documentation>Output step that writes records to a CSV file.</xs:documentation>
