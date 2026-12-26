@@ -11,4 +11,11 @@
       <ProjectReference Include="..\..\..\3-Services\PuppyWorkbooks.Integration\PuppyWorkbooks.Integration.csproj" />
     </ItemGroup>
 
+    <ItemGroup>
+      <Content Include="..\..\..\3-Services\PuppyWorkbooks.Integration\Schemas\Integration.xsd"
+               Link="wwwroot\schema\Integration.xsd"
+               CopyToOutputDirectory="PreserveNewest"
+               CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+
 </Project>

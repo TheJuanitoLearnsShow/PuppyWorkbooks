@@ -82,6 +82,7 @@ class WorksheetEditorElement extends HTMLElement {
             <input id="worksheet-name" aria-label="Worksheet name" value="" maxlength="120">
           </div>
           <div class="header-actions">
+            <a class="button button-subtle" href="/integrations">Integration Studio</a>
             <button class="button" type="button" data-action="open">Open XML</button>
             <button class="button button-primary" type="button" data-action="save">Save XML</button>
             <input class="file-input" type="file" accept=".xml,application/xml,text/xml" data-role="xml-file">

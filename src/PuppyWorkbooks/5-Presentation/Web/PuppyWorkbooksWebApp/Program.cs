@@ -9,6 +9,13 @@ builder.Services.AddRazorPages();
 builder.Services.AddSingleton<WorkSheetSerializer>();
 builder.Services.AddSingleton<WorkbookInterpreter>();
 builder.Services.AddSingleton<WorksheetEditorService>();
+var configuredIntegrationDirectory = builder.Configuration["PuppyWorkbooks:IntegrationBaseDirectory"];
+var integrationBaseDirectory = string.IsNullOrWhiteSpace(configuredIntegrationDirectory)
+    ? builder.Environment.ContentRootPath
+    : Path.GetFullPath(Path.IsPathRooted(configuredIntegrationDirectory)
+        ? configuredIntegrationDirectory
+        : Path.Combine(builder.Environment.ContentRootPath, configuredIntegrationDirectory));
+builder.Services.AddSingleton(new IntegrationEditorService(integrationBaseDirectory));
 
 var app = builder.Build();
 
@@ -62,6 +69,25 @@ app.MapPost("/api/worksheets/run", async (WorksheetRunRequest request, Worksheet
     {
         return Results.BadRequest(new { error = exception.Message });
     }
+});
+
+app.MapPost("/api/integrations/run", async (IntegrationRunRequest request, IntegrationEditorService service,
+    CancellationToken cancellationToken) =>
+{
+    try
+    {
+        return Results.Ok(await service.RunAsync(request, cancellationToken));
+    }
+    catch (Exception exception) when (exception is not OperationCanceledException)
+    {
+        return Results.BadRequest(new { error = exception.Message });
+    }
+});
+
+app.MapGet("/api/integrations/schema", () =>
+{
+    var schemaPath = Path.Combine(AppContext.BaseDirectory, "wwwroot", "schema", "Integration.xsd");
+    return Results.File(schemaPath, "application/xml");
 });
 
 app.MapStaticAssets();
