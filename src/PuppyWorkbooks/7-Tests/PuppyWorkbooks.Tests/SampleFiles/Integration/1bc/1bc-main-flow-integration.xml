@@ -17,6 +17,9 @@
             <InitialStateJson><![CDATA[
             {"Min": 0.0,"Sum": 0.0, "Cnt": 0, "Max": 0.0}
             ]]></InitialStateJson>
+<!--            <InitialState><![CDATA[-->
+<!--            {Min: 0.0,Sum: 0.0, Cnt: 0, Max: 0.0}-->
+<!--            ]]></InitialState>-->
             <Worksheet FilePath="worksheets/station-temperature-summary.worksheet.xml"/>
         </Reduce>
         <Map Id="format-station-summary">

@@ -938,6 +938,12 @@
           <xs:documentation>Initial accumulator state serialized as JSON (e.g., '0', '{}', or '{"Count": 0, "Sum": 0}').</xs:documentation>
         </xs:annotation>
       </xs:element>
+      <xs:element name="InitialState" type="xs:string">
+        <xs:annotation>
+          <xs:documentation>Initial accumulator state in PowerFX syntax.</xs:documentation>
+        </xs:annotation>
+      </xs:element>
+      
       <xs:element name="Worksheet" type="WorksheetStepType">
         <xs:annotation>
           <xs:documentation>Worksheet evaluating 'State' and 'InputRecord'; the final non-empty cell produces the updated accumulator state.</xs:documentation>
