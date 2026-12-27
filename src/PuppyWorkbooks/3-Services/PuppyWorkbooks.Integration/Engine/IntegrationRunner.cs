@@ -523,6 +523,7 @@ public sealed class IntegrationRunner
         };
     }
 
+
     private string ResolveFieldOrValue(string staticValue, string fromField, IntegrationRecord? inputRecord)
     {
         return ValueBinder.ResolveFieldOrValue(staticValue, fromField, inputRecord, _secretManager);

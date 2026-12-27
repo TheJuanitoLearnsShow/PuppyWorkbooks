@@ -354,6 +354,20 @@ public sealed class IntegrationTests
         Assert.Equal(2, result.Written);
     }
 
+    [Fact]
+    public async Task Test1bc()
+    {
+        var samplePath = Path.Combine(AppContext.BaseDirectory,
+            "SampleFiles", "Integration", "1bc", "1bc-main-flow-integration.xml");
+        var xml = await File.ReadAllTextAsync(samplePath);
+        var definition = new IntegrationXmlSerializer().Deserialize(xml, Path.GetDirectoryName(samplePath));
+
+        var result = await new IntegrationRunner().RunAsync(definition);
+        
+        Assert.NotNull(result);
+        Assert.NotNull(result.FinalState);
+        // total should be 374
+    }
     public static string GetSampleDataPath(string fileName) =>
         Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration", "SampleData", fileName);
 

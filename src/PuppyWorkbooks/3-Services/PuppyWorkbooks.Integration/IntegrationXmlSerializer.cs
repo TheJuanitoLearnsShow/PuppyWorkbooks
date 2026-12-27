@@ -4,6 +4,7 @@ using PuppyWorkbooks.Serialization;
 using PuppyWorkbooks.Integration.Models;
 using PuppyWorkbooks.Integration.Engine;
 using PuppyWorkbooks.Integration.Models.Input;
+using PuppyWorkbooks.Integration.Models.Output;
 
 namespace PuppyWorkbooks.Integration;
 
@@ -22,6 +23,7 @@ public sealed class IntegrationXmlSerializer
         ResolveHttpConfigurations(definition);
         LoadReferencedWorksheets(definition, xml, baseDirectory);
         SecretManager.ResolveSecrets(definition);
+        ResolveFilePaths(definition, baseDirectory);
         return definition;
     }
 
@@ -97,6 +99,47 @@ public sealed class IntegrationXmlSerializer
                 }
             }
         }
+    }
+
+    private static void ResolveFilePaths(IntegrationDefinition definition,
+        string? baseDirectory)
+    {
+        var steps = definition.Steps;
+
+        foreach (var stepElement in steps)
+        {
+            switch (stepElement)
+            {
+                case CsvInputProviderOptions csv :
+                    csv.FilePath = ResolveRelativePath(csv.FilePath, baseDirectory);
+                    break;
+                case CsvOutputProviderOptions csv :
+                    csv.FilePath = ResolveRelativePath(csv.FilePath, baseDirectory);
+                    break;
+                case JsonInputProviderOptions json :
+                    json.FilePath = ResolveRelativePath(json.FilePath, baseDirectory);
+                    break;
+                case JsonOutputProviderOptions json :
+                    json.FilePath = ResolveRelativePath(json.FilePath, baseDirectory);
+                    break;
+                case XmlInputProviderOptions xml:
+                    xml.FilePath = ResolveRelativePath(xml.FilePath, baseDirectory);
+                    break;
+                case XmlOutputProviderOptions xml:
+                    xml.FilePath = ResolveRelativePath(xml.FilePath, baseDirectory);
+                    break;
+                case FileSystemInputProviderOptions fs:
+                    fs.FilePath = ResolveRelativePath(fs.FilePath, baseDirectory);
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
+
+    private static string ResolveRelativePath(string fsFilePath, string? baseDirectory)
+    {
+        return Path.IsPathRooted(fsFilePath) ? fsFilePath : Path.Combine(baseDirectory ?? ".", fsFilePath);
     }
 
     private static void LoadReferencedWorksheets(IntegrationDefinition definition, string xml,

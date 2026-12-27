@@ -16,6 +16,17 @@ public class CLITests
     }
 
     [Fact]
+    public async Task Test_RunWorkbook_1bc()
+    {
+        var worker = new WorkbooksWorker(new ExecutionSettings
+        {
+            WorkbookPaths = ["SampleFiles/Integration/1bc/1bc-main-flow-integration.xml"]
+        });
+        await worker.StartAsync(CancellationToken.None);
+    }
+    
+    
+    [Fact]
     public async Task Test_RunWorkbook()
     {
         var worker = new WorkbooksWorker(new ExecutionSettings
