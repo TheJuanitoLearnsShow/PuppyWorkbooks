@@ -898,11 +898,6 @@
         <xs:documentation>Unique step identifier within the pipeline.</xs:documentation>
       </xs:annotation>
     </xs:attribute>
-    <xs:attribute name="OutputField" type="xs:string" use="optional">
-      <xs:annotation>
-        <xs:documentation>Legacy compatibility attribute (in modern execution, all named formula cells are added to the record).</xs:documentation>
-      </xs:annotation>
-    </xs:attribute>
   </xs:complexType>
 
   <xs:complexType name="FilterStepType">
@@ -960,9 +955,9 @@
         <xs:documentation>Unique step identifier within the pipeline.</xs:documentation>
       </xs:annotation>
     </xs:attribute>
-    <xs:attribute name="OutputField" type="xs:string" use="optional" default="State">
+    <xs:attribute name="OutputField" type="xs:string" use="optional">
       <xs:annotation>
-        <xs:documentation>Name of the record field in the resulting record that stores the final accumulated state (default is 'State').</xs:documentation>
+        <xs:documentation>Name of the record field in the resulting record that stores the final accumulated state (default is to use the entire result from the worksheet as the state).</xs:documentation>
       </xs:annotation>
     </xs:attribute>
     <xs:attribute name="GroupByField" type="xs:string" use="optional">

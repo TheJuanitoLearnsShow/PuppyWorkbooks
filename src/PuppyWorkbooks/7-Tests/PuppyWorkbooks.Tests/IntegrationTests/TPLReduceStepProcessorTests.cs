@@ -8,6 +8,26 @@ namespace PuppyWorkbooks.Tests.IntegrationTests;
 
 public sealed class TPLReduceStepProcessorTests
 {
+    
+    [Fact]
+    public async Task ReduceStepRunner_NoOutputField()
+    {
+        var step = new ReduceStep
+        {
+            InitialStateJson = "{\"Sum\":0}",
+            Worksheet = CreateWorksheet("Sum", "State.Sum + Value(InputRecord.Amount)")
+        };
+        var runner = new ReduceStepRunner();
+        var initialState = ValueBinder.ParseInitialState(step.InitialStateJson);
+        var (_, state, _) = await runner.ExecuteReduceStep(step, CreateRecord(("Amount", 1)), initialState,
+            false, CancellationToken.None);
+        Assert.IsAssignableFrom<IDictionary<string, object?>>(state);
+        var (result, _, _) = await runner.ExecuteReduceStep(step, CreateRecord(("Amount", 2)), state,
+            false, CancellationToken.None);
+
+        Assert.Equal(3d, Convert.ToDouble(result["Sum"]));
+    }
+    
     [Fact]
     public async Task ReduceStepRunner_PreservesRecordStateBetweenRows()
     {
