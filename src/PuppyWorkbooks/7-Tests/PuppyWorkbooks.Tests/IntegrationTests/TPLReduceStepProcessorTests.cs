@@ -55,7 +55,7 @@ public sealed class TPLReduceStepProcessorTests
         {
             OutputField = "Total",
             InitialStateJson = "0",
-            Worksheet = CreateWorksheet("CalculatedTotal", "State + Value(InputRecord.Amount)")
+            Worksheet = CreateWorksheet("Total", "State + Value(InputRecord.Amount)")
         });
         var block = processor.CreateBlock(-1, 2, CancellationToken.None);
         var resultsTask = CollectResultsAsync(block);
@@ -107,7 +107,7 @@ public sealed class TPLReduceStepProcessorTests
             GroupByField = "Category",
             OutputField = "Encoded",
             InitialStateJson = "0",
-            Worksheet = CreateWorksheet("Result", "State * 10 + Value(InputRecord.Value)")
+            Worksheet = CreateWorksheet("Encoded", "State * 10 + Value(InputRecord.Value)")
         });
         var block = processor.CreateBlock(2, 3, CancellationToken.None);
         var resultsTask = CollectResultsAsync(block);
@@ -227,8 +227,8 @@ public sealed class TPLReduceStepProcessorTests
         IPropagatorBlock<IntegrationRecord, IntegrationRecord> block)
     {
         var results = new List<IntegrationRecord>();
-        while (await DataflowBlock.OutputAvailableAsync(block))
-            results.Add(await DataflowBlock.ReceiveAsync(block));
+        while (await block.OutputAvailableAsync())
+            results.Add(await block.ReceiveAsync());
         return results;
     }
 }
