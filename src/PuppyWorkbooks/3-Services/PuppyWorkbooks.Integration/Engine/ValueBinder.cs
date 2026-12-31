@@ -27,6 +27,9 @@ public sealed class ValueBinder
 
     public static IntegrationRecord? ConvertObjectToIntegrationRecord(object? state)
     {
+        if (state is IDictionary<string, object?> fields)
+            return new IntegrationRecord(new Dictionary<string, object?>(fields, StringComparer.OrdinalIgnoreCase));
+
         if (state is IDictionary dictionary)
         {
             var values = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
@@ -41,7 +44,7 @@ public sealed class ValueBinder
             return new IntegrationRecord(values);
         }
 
-        return new IntegrationRecord([]);
+        return null;
     }
 
     public static object? ParseInitialState(string json)
@@ -62,6 +65,13 @@ public sealed class ValueBinder
     {
         if (worksheet.Variables.ContainsKey(name))
         {
+            if (value is IDictionary<string, object?> or IDictionary or JsonElement { ValueKind: JsonValueKind.Object })
+            {
+                worksheet.Variables.Remove(name);
+                worksheet.Cells.Insert(0, new WorkCell(0, name, ToFormulaLiteral(value), "integration input"));
+                return;
+            }
+
             worksheet.Variables[name] = ToFormulaLiteral(value);
             return;
         }
@@ -90,6 +100,8 @@ public sealed class ValueBinder
         }
         if (value is bool b) return b ? "true" : "false";
         if (value is string s) return JsonSerializer.Serialize(s);
+        if (value is IDictionary<string, object?> fields)
+            return "{" + string.Join(",", fields.Select(field => $"{field.Key}: {ToFormulaLiteral(field.Value)}")) + "}";
         if (value is IDictionary dictionary) return "{" + string.Join(",", dictionary.Keys.Cast<object>().Select(k => $"{k}: {ToFormulaLiteral(dictionary[k])}")) + "}";
         if (value is IEnumerable enumerable and not byte[])
             return "[" + string.Join(",", enumerable.Cast<object?>().Select(ToFormulaLiteral)) + "]";
