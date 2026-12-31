@@ -1,4 +1,5 @@
 ﻿import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { Window } from "happy-dom";
 import { IntegrationMockData } from "../ClientApp/integration-mock-data.ts";
@@ -38,6 +39,13 @@ const schema = `
   <complexType name="StepsType"><choice><element name="CsvInput" type="tns:InputStep"><annotation><documentation>Read CSV rows</documentation></annotation></element></choice></complexType>
 </schema>`;
 
+const sharedSchema = readFileSync(new URL("../../../../3-Services/PuppyWorkbooks.Integration/Schemas/Integration.xsd", import.meta.url), "utf8");
+// happy-dom does not resolve prefixed XML namespaces; preserve the real schema's content
+// while expressing its schema elements using an equivalent default namespace.
+const browserTestSchema = sharedSchema
+  .replace(/(<\/?)(?:xs:)/g, "$1")
+  .replace("<schema ", '<schema xmlns="http://www.w3.org/2001/XMLSchema" ');
+
 describe("IntegrationSchemaCatalog", () => {
   it("discovers step descriptors, inherited fields, documentation, and enumerations", () => {
     const parsedSchema = new DOMParser().parseFromString(schema, "application/xml");
@@ -53,6 +61,22 @@ describe("IntegrationSchemaCatalog", () => {
     assert.equal(descriptor.fields.find((field) => field.name === "Shared")?.required, false);
     assert.deepEqual(descriptor.fields.find((field) => field.name === "Mode")?.options, ["Fast", "Safe"]);
     assert.equal(descriptor.fields.find((field) => field.name === "FilePath")?.kind, "attribute");
+  });
+
+  it("loads concrete provider choices from the shared integration schema", () => {
+    const catalog = new IntegrationSchemaCatalog();
+    catalog.loadFromXml(browserTestSchema);
+    const names = catalog.stepNames.map((step) => step.name);
+
+    for (const name of ["CsvInput", "CsvOutput", "SqlProvider", "HttpProvider", "MemoryProvider"]) {
+      assert.ok(names.includes(name), `Missing ${name}; found: ${names.join(", ")}`);
+    }
+    assert.equal(names.includes("IOInput"), false);
+    assert.equal(names.includes("IOOutput"), false);
+    assert.doesNotMatch(sharedSchema, /name="(?:InputStepType|OutputStepType|InputKindType|OutputKindType)"/);
+    const reduceFields = catalog.getDescriptor("Reduce")?.fields ?? [];
+    assert.ok(reduceFields.some((field) => field.name === "GroupByField" && field.kind === "attribute"));
+    assert.equal(reduceFields.some((field) => field.name === "GroupBy"), false);
   });
 });
 
@@ -131,7 +155,7 @@ describe("IntegrationRunClient", () => {
 describe("IntegrationEditorElement", () => {
   it("updates the delete button as steps are selected, deleted, and loaded", async () => {
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = async () => new Response(schema, { headers: { "Content-Type": "application/xml" } });
+    globalThis.fetch = async () => new Response(browserTestSchema, { headers: { "Content-Type": "application/xml" } });
     let editor: HTMLElement | null = null;
     try {
       await import("../ClientApp/integration-editor.ts");
@@ -142,6 +166,9 @@ describe("IntegrationEditorElement", () => {
       const stepType = editor.querySelector<HTMLSelectElement>('[data-role="step-type"]');
       const deleteButton = editor.querySelector<HTMLButtonElement>('[data-action="delete-step"]');
       assert.ok(stepType?.querySelector('option[value="CsvInput"]'));
+      assert.ok(stepType?.querySelector('option[value="SqlProvider"]'));
+      assert.ok(stepType?.querySelector('option[value="CsvOutput"]'));
+      assert.equal(stepType?.querySelectorAll('option[value="IOInput"], option[value="IOOutput"]').length, 0);
       assert.ok(deleteButton);
       assert.equal(deleteButton.disabled, true);
       stepType.value = "CsvInput";

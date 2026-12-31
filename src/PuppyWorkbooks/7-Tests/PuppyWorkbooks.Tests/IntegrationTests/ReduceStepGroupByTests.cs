@@ -11,7 +11,7 @@ namespace PuppyWorkbooks.Tests.IntegrationTests;
 public sealed class ReduceStepGroupByTests
 {
     [Fact]
-    public void ReduceStep_DeserializesGroupByFieldAndAliases()
+    public void ReduceStep_DeserializesGroupByFieldAndIgnoresGroupByAttribute()
     {
         var serializer = new IntegrationXmlSerializer();
 
@@ -40,7 +40,7 @@ public sealed class ReduceStepGroupByTests
                            """;
         var def2 = serializer.Deserialize(xmlAliasAttr);
         var r2 = Assert.IsType<ReduceStep>(Assert.Single(def2.Steps));
-        Assert.Equal("Department", r2.GroupByField);
+        Assert.True(string.IsNullOrEmpty(r2.GroupByField));
 
         var xmlElem = """
                       <Integration Name="Test">
@@ -68,7 +68,7 @@ public sealed class ReduceStepGroupByTests
                            """;
         var def4 = serializer.Deserialize(xmlAliasElem);
         var r4 = Assert.IsType<ReduceStep>(Assert.Single(def4.Steps));
-        Assert.Equal("Type", r4.GroupByField);
+        Assert.True(string.IsNullOrEmpty(r4.GroupByField));
     }
 
     [Fact]
@@ -283,7 +283,7 @@ public sealed class ReduceStepGroupByTests
                       <Reduce Id="r1" GroupByField="Category" OutputField="Total">
                         <InitialStateJson>0</InitialStateJson>
                       </Reduce>
-                      <Reduce Id="r2" GroupBy="Dept" OutputField="Sum">
+                      <Reduce Id="r2" GroupByField="Dept" OutputField="Sum">
                         <InitialStateJson>0</InitialStateJson>
                       </Reduce>
                       <MemoryProvider Id="memOut" />

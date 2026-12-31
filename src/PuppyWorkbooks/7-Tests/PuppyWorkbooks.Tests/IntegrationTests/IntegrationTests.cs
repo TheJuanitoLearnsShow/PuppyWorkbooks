@@ -13,6 +13,28 @@ public sealed class IntegrationTests
     private readonly MockDataTests _mockDataTests = new MockDataTests();
     private readonly WorksheetStepsTests _worksheetStepsTests = new WorksheetStepsTests();
 
+    [Theory]
+    [InlineData("<Integration><Steps><IOInput Kind=\"CSVReader\" /></Steps></Integration>")]
+    [InlineData("<Integration><Steps><IOOutput Kind=\"CSVWriter\" /></Steps></Integration>")]
+    [InlineData("<Integration><Steps><Switch><Branch><IOInput Kind=\"CSVReader\" /></Branch></Switch></Steps></Integration>")]
+    [InlineData("<Integration><Steps><Switch><Branch><IOOutput Kind=\"CSVWriter\" /></Branch></Switch></Steps></Integration>")]
+    public void Deserialize_RejectsLegacyGenericProviderElements(string xml)
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => new IntegrationXmlSerializer().Deserialize(xml));
+
+        Assert.Contains("no longer supported", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Deserialize_DoesNotRejectLegacyProviderNamesInsideMockPayloads()
+    {
+        const string xml = "<Integration><Steps><CsvInput Id=\"source\"><MockData>&lt;IOInput Kind=\"CSVReader\" /&gt;</MockData></CsvInput></Steps></Integration>";
+
+        var definition = new IntegrationXmlSerializer().Deserialize(xml);
+
+        Assert.IsType<CsvInputStep>(Assert.Single(definition.Steps));
+    }
+
     [Fact]
     public void ServiceBusInput_ResolvesSecretAndRoundTripsConfiguration()
     {
@@ -332,6 +354,20 @@ public sealed class IntegrationTests
         Assert.Equal(2, result.Written);
     }
 
+    [Fact]
+    public async Task Test1bc()
+    {
+        var samplePath = Path.Combine(AppContext.BaseDirectory,
+            "SampleFiles", "Integration", "1bc", "1bc-main-flow-integration.xml");
+        var xml = await File.ReadAllTextAsync(samplePath);
+        var definition = new IntegrationXmlSerializer().Deserialize(xml, Path.GetDirectoryName(samplePath));
+
+        var result = await new IntegrationRunner().RunAsync(definition);
+        
+        Assert.NotNull(result);
+        Assert.NotNull(result.FinalState);
+        // total should be 374
+    }
     public static string GetSampleDataPath(string fileName) =>
         Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration", "SampleData", fileName);
 

@@ -17,12 +17,13 @@ public sealed class IntegrationXmlSerializer
 
     public IntegrationDefinition Deserialize(string xml, string? baseDirectory)
     {
-        using var reader = new StringReader(NormalizeProviderElements(xml));
+        using var reader = new StringReader(NormalizeStepElements(xml));
         var definition = (IntegrationDefinition)_serializer.Deserialize(reader)!;
         definition.SourceDirectory = baseDirectory;
         ResolveHttpConfigurations(definition);
         LoadReferencedWorksheets(definition, xml, baseDirectory);
         SecretManager.ResolveSecrets(definition);
+        ResolveFilePaths(definition, baseDirectory);
         return definition;
     }
 
@@ -57,10 +58,10 @@ public sealed class IntegrationXmlSerializer
     {
         using var writer = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
         _serializer.Serialize(writer, definition);
-        return UseProviderElementNames(writer.ToString());
+        return writer.ToString();
     }
 
-    private static string NormalizeProviderElements(string xml)
+    private static string NormalizeStepElements(string xml)
     {
         var document = XDocument.Parse(xml, LoadOptions.PreserveWhitespace);
         var stepElements = document.Root?.Element("Steps")?.Elements() ?? [];
@@ -73,45 +74,17 @@ public sealed class IntegrationXmlSerializer
 
         static void NormalizeStepElement(XElement element)
         {
-            if (element.Name.LocalName.Equals("IOInput", StringComparison.OrdinalIgnoreCase))
-            {
-                var kindAttr = element.Attribute("Kind")?.Value;
-                if (Enum.TryParse<InputKind>(kindAttr, out var kind))
-                {
-                    element.Name = element.Name.Namespace + kind.GetElementName();
-                    element.Attribute("Kind")?.Remove();
-                }
-            }
-            else if (element.Name.LocalName.Equals("IOOutput", StringComparison.OrdinalIgnoreCase))
-            {
-                var kindAttr = element.Attribute("Kind")?.Value;
-                if (Enum.TryParse<OutputKind>(kindAttr, out var kind))
-                {
-                    element.Name = element.Name.Namespace + kind.GetElementName();
-                    element.Attribute("Kind")?.Remove();
-                }
-            }
-
+            if (element.Name.LocalName.Equals("IOInput", StringComparison.OrdinalIgnoreCase) ||
+                element.Name.LocalName.Equals("IOOutput", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"Legacy provider step '{element.Name.LocalName}' is no longer supported.");
 
             if (element.Name.LocalName.Equals("Reduce", StringComparison.OrdinalIgnoreCase))
             {
-                var groupByAttr = element.Attribute("GroupBy") ?? element.Attribute("GroupByField");
-                if (groupByAttr is not null && element.Attribute("GroupByField") is null)
+                var groupByField = element.Element("GroupByField");
+                if (groupByField is not null)
                 {
-                    element.SetAttributeValue("GroupByField", groupByAttr.Value);
-                }
-
-                if (element.Attribute("GroupBy") is not null)
-                {
-                    element.Attribute("GroupBy")?.Remove();
-                }
-
-                foreach (var childName in new[] { "GroupBy", "GroupByField" })
-                {
-                    var child = element.Element(childName);
-                    if (child is null) continue;
-                    element.SetAttributeValue("GroupByField", child.Value);
-                    child.Remove();
+                    element.SetAttributeValue("GroupByField", groupByField.Value);
+                    groupByField.Remove();
                 }
             }
 
@@ -128,32 +101,45 @@ public sealed class IntegrationXmlSerializer
         }
     }
 
-    private static string UseProviderElementNames(string xml)
+    private static void ResolveFilePaths(IntegrationDefinition definition,
+        string? baseDirectory)
     {
-        var document = XDocument.Parse(xml, LoadOptions.PreserveWhitespace);
-        var stepElements = document.Root?.Element("Steps")?.Elements() ?? [];
-        foreach (var element in stepElements)
+        var steps = definition.Steps;
+
+        foreach (var stepElement in steps)
         {
-            if (element.Name.LocalName == "IOInput")
+            switch (stepElement)
             {
-                if (!Enum.TryParse((string?)element.Attribute("Kind"), out InputKind kind))
-                    throw new InvalidOperationException("An input step has an unsupported provider kind.");
-
-                element.Name = element.Name.Namespace + kind.GetElementName();
-                element.Attribute("Kind")?.Remove();
-            }
-            else if (element.Name.LocalName == "IOOutput")
-            {
-                if (!Enum.TryParse((string?)element.Attribute("Kind"), out OutputKind kind))
-                    throw new InvalidOperationException("An output step has an unsupported provider kind.");
-
-                element.Name = element.Name.Namespace + kind.GetElementName();
-                element.Attribute("Kind")?.Remove();
+                case CsvInputProviderOptions csv :
+                    csv.FilePath = ResolveRelativePath(csv.FilePath, baseDirectory);
+                    break;
+                case CsvOutputProviderOptions csv :
+                    csv.FilePath = ResolveRelativePath(csv.FilePath, baseDirectory);
+                    break;
+                case JsonInputProviderOptions json :
+                    json.FilePath = ResolveRelativePath(json.FilePath, baseDirectory);
+                    break;
+                case JsonOutputProviderOptions json :
+                    json.FilePath = ResolveRelativePath(json.FilePath, baseDirectory);
+                    break;
+                case XmlInputProviderOptions xml:
+                    xml.FilePath = ResolveRelativePath(xml.FilePath, baseDirectory);
+                    break;
+                case XmlOutputProviderOptions xml:
+                    xml.FilePath = ResolveRelativePath(xml.FilePath, baseDirectory);
+                    break;
+                case FileSystemInputProviderOptions fs:
+                    fs.FilePath = ResolveRelativePath(fs.FilePath, baseDirectory);
+                    break;
+                default:
+                    break;
             }
         }
+    }
 
-        var declaration = document.Declaration is null ? string.Empty : document.Declaration + Environment.NewLine;
-        return declaration + (document.Root?.ToString(SaveOptions.DisableFormatting) ?? string.Empty);
+    private static string ResolveRelativePath(string fsFilePath, string? baseDirectory)
+    {
+        return Path.IsPathRooted(fsFilePath) ? fsFilePath : Path.Combine(baseDirectory ?? ".", fsFilePath);
     }
 
     private static void LoadReferencedWorksheets(IntegrationDefinition definition, string xml,
@@ -176,15 +162,7 @@ public sealed class IntegrationXmlSerializer
         if (worksheetElement is not null)
         {
             var path = (string?)worksheetElement.Attribute("FilePath")
-                       ?? (string?)worksheetElement.Attribute("Path")
-                       ?? (string?)worksheetElement.Attribute("File")
-                       ?? (string?)worksheetElement.Attribute("Filename")
-                       ?? (string?)worksheetElement.Attribute("FileName");
-
-            path ??= (string?)worksheetElement.Element("FilePath")
-                     ?? (string?)worksheetElement.Element("Path")
-                     ?? (string?)worksheetElement.Element("Filename")
-                     ?? (string?)worksheetElement.Element("FileName");
+                       ?? (string?)worksheetElement.Element("FilePath");
 
             // Also accept <Worksheet>worksheet.xml</Worksheet> as a concise
             // reference form.
@@ -260,30 +238,11 @@ public sealed class IntegrationXmlSerializer
         foreach (var mockElem in candidateElements)
         {
             var name = (string?)mockElem.Attribute("Name")
-                       ?? (string?)mockElem.Attribute("Key")
-                       ?? (string?)mockElem.Attribute("Scenario")
-                       ?? (string?)mockElem.Attribute("ScenarioName")
-                       ?? (string?)mockElem.Attribute("Id")
                        ?? (string?)mockElem.Element("Name")
-                       ?? (string?)mockElem.Element("Key")
-                       ?? (string?)mockElem.Element("Scenario")
-                       ?? (string?)mockElem.Element("ScenarioName")
                        ?? string.Empty;
 
             var path = (string?)mockElem.Attribute("FilePath")
-                       ?? (string?)mockElem.Attribute("Path")
-                       ?? (string?)mockElem.Attribute("File")
-                       ?? (string?)mockElem.Attribute("Filename")
-                       ?? (string?)mockElem.Attribute("FileName")
-                       ?? (string?)mockElem.Attribute("MockCsvFilePath")
-                       ?? (string?)mockElem.Attribute("MockFilePath")
-                       ?? (string?)mockElem.Attribute("MockDataFilePath")
-                       ?? (string?)mockElem.Attribute("MockPath")
-                       ?? (string?)mockElem.Attribute("MockCsv")
-                       ?? (string?)mockElem.Element("FilePath")
-                       ?? (string?)mockElem.Element("Path")
-                       ?? (string?)mockElem.Element("Filename")
-                       ?? (string?)mockElem.Element("FileName");
+                       ?? (string?)mockElem.Element("FilePath");
 
             if (string.IsNullOrWhiteSpace(path) && !mockElem.Elements().Any())
             {
@@ -320,13 +279,7 @@ public sealed class IntegrationXmlSerializer
             if (string.IsNullOrWhiteSpace(resolvedFilePath))
             {
                 rawContent = (string?)mockElem.Attribute("Content")
-                             ?? (string?)mockElem.Attribute("RawText")
-                             ?? (string?)mockElem.Attribute("Text")
-                             ?? (string?)mockElem.Attribute("Value")
                              ?? (string?)mockElem.Element("Content")
-                             ?? (string?)mockElem.Element("RawText")
-                             ?? (string?)mockElem.Element("Text")
-                             ?? (string?)mockElem.Element("Value")
                              ?? (!mockElem.Elements().Any() ? mockElem.Value : string.Empty);
             }
 
@@ -345,14 +298,7 @@ public sealed class IntegrationXmlSerializer
         if (inputStep.MockDataSources.Count == 0)
         {
             var stepPath = (string?)stepElement?.Attribute("MockCsvFilePath")
-                           ?? (string?)stepElement?.Attribute("MockFilePath")
-                           ?? (string?)stepElement?.Attribute("MockDataFilePath")
-                           ?? (string?)stepElement?.Attribute("MockDataPath")
-                           ?? (string?)stepElement?.Attribute("MockPath")
-                           ?? (string?)stepElement?.Attribute("MockCsv")
                            ?? (string?)stepElement?.Element("MockCsvFilePath")
-                           ?? (string?)stepElement?.Element("MockFilePath")
-                           ?? (string?)stepElement?.Element("MockDataFilePath")
                            ?? (!string.IsNullOrWhiteSpace(inputStep.MockCsvFilePath)
                                ? inputStep.MockCsvFilePath
                                : null);
@@ -411,17 +357,9 @@ public sealed class IntegrationXmlSerializer
 
             foreach (var item in directMockElements)
             {
-                var name = (string?)item.Attribute("Name") ?? (string?)item.Attribute("Key") ??
-                    (string?)item.Attribute("Scenario") ?? (string?)item.Element("Name") ??
-                    (string?)item.Element("Key") ?? (string?)item.Element("Scenario") ?? string.Empty;
-                var path = (string?)item.Attribute("FilePath") ?? (string?)item.Attribute("Path") ??
-                    (string?)item.Attribute("File") ?? (string?)item.Attribute("Filename") ??
-                    (string?)item.Attribute("FileName") ?? (string?)item.Attribute("MockCsvFilePath") ??
-                    (string?)item.Attribute("MockFilePath") ?? (string?)item.Attribute("MockDataFilePath") ??
-                    (string?)item.Element("FilePath") ?? (string?)item.Element("Path") ??
-                    (string?)item.Element("Filename") ?? (string?)item.Element("FileName");
-                var content = (string?)item.Attribute("Content") ?? (string?)item.Attribute("RawText") ??
-                    (string?)item.Element("Content") ?? (string?)item.Element("RawText") ??
+                var name = (string?)item.Attribute("Name") ?? (string?)item.Element("Name") ?? string.Empty;
+                var path = (string?)item.Attribute("FilePath") ?? (string?)item.Element("FilePath");
+                var content = (string?)item.Attribute("Content") ?? (string?)item.Element("Content") ??
                     (!item.Elements().Any() ? item.Value : string.Empty);
                 var fullPath = string.Empty;
                 if (!string.IsNullOrWhiteSpace(path))
@@ -454,13 +392,9 @@ public sealed class IntegrationXmlSerializer
             {
                 foreach (var item in container.Elements())
                 {
-                    var name = (string?)item.Attribute("Name") ?? (string?)item.Attribute("Key") ??
-                        (string?)item.Attribute("Scenario") ?? string.Empty;
-                    var path = (string?)item.Attribute("FilePath") ?? (string?)item.Attribute("Path") ??
-                        (string?)item.Attribute("File") ?? (string?)item.Attribute("Filename") ??
-                        (string?)item.Attribute("FileName");
-                    var content = (string?)item.Attribute("Content") ?? (string?)item.Attribute("RawText") ??
-                        (string?)item.Element("Content") ?? (string?)item.Element("RawText") ??
+                    var name = (string?)item.Attribute("Name") ?? string.Empty;
+                    var path = (string?)item.Attribute("FilePath");
+                    var content = (string?)item.Attribute("Content") ?? (string?)item.Element("Content") ??
                         (!item.Elements().Any() ? item.Value : string.Empty);
 
                     var fullPath = string.Empty;

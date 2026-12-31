@@ -34,6 +34,8 @@ result rows, or uses `TableName` to insert the incoming row. HTTP sends the inco
 row when its method accepts a body and emits response rows; specify the method explicitly
 when it is not `GET`. Memory data can be supplied programmatically as a source, while an
 optional action can observe each row. File readers and writers remain separate steps.
+Use the concrete input and output element names such as `CsvInput`, `JsonInput`, `CsvOutput`,
+and `JsonOutput`; the former generic `IOInput` and `IOOutput` elements are not supported.
 
 ```xml
 <Integration Name="UnifiedProviders">
@@ -58,8 +60,7 @@ The path is resolved relative to the integration file:
 </Map>
 ```
 
-`Path`, `File`, `Filename`, and `FileName` are also accepted as aliases for
-`FilePath`.
+Use the `FilePath` name for worksheet and mock-data references.
 
 The pipeline starts with one empty row unless the first step is a file input. Every
 provider step then runs once per incoming row; returned fields are merged into that row,
@@ -115,7 +116,7 @@ becomes a field in the output record, keyed by the cell name. `OutputField` is r
 XML compatibility but is no longer needed by map execution.
 Filters keep records when their final value is `true`. Reduce worksheets receive `State`
 and the current record, and their final value becomes the configured state field. When
-`GroupByField` (or `GroupBy`) is specified on a reduce step, reduction maintains a separate
+`GroupByField` is specified on a reduce step, reduction maintains a separate
 state per distinct value of that field, yielding one resulting row per distinct group value.
 `Sort` is a pipeline-level batch step: it waits until records reach that point, then orders
 them by the configured `Field` before continuing. Sorting is stable, compares numbers

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Integration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xsi:noNamespaceSchemaLocation="../../../../../3-Services/PuppyWorkbooks.Integration/Schemas/Integration.xsd">
+             Name="! billion rows challenge">
+    <Comments><![CDATA[
+        Retrieves temperature measurement values from a CSV file and calculates the
+        minimum, mean, and maximum temperature per weather station.
+    ]]></Comments>
+    <Steps>
+        <!-- TODO: Ensure the C# engine resolve paths relative to the integration, not the current dir -->
+        <CsvInput Id="input" FilePath="station-readings.csv"/>
+        <Map Id="prepare-station-name">
+            <Worksheet FilePath="worksheets/prepare-station-name.worksheet.xml"/>
+        </Map>
+        <Reduce Id="station-temperature-summary" GroupByField="StationName" OutputField="UpdatedState">
+            <!-- TODO: have the c# side allow a powerfx expression in addition to json. Just like the worksheet allows a powerfx for the initla var value-->
+            <InitialStateJson><![CDATA[
+            {"Min": 0.0,"Sum": 0.0, "Cnt": 0, "Max": 0.0}
+            ]]></InitialStateJson>
+<!--            <InitialState><![CDATA[-->
+<!--            {Min: 0.0,Sum: 0.0, Cnt: 0, Max: 0.0}-->
+<!--            ]]></InitialState>-->
+            <Worksheet FilePath="worksheets/station-temperature-summary.worksheet.xml"/>
+        </Reduce>
+        <Map Id="format-station-summary">
+            <Worksheet>
+                <Name>Format station summary</Name>
+                <Cells>
+                    <WorkCell>
+                        <Id>1</Id>
+                        <Name>Name</Name>
+                        <Formula>Substitute(Substitute(InputRecord.StationName, Char(92), &quot;&quot;), &quot;u0027&quot;, &quot;'&quot;)</Formula>
+                    </WorkCell>
+                    <WorkCell>
+                        <Id>3</Id>
+                        <Name>Min</Name>
+                        <Formula>InputRecord.UpdatedState.Min</Formula>
+                    </WorkCell>
+                    <WorkCell>
+                        <Id>4</Id>
+                        <Name>Mean</Name>
+                        <Formula>InputRecord.UpdatedState.Sum / InputRecord.UpdatedState.Cnt</Formula>
+                    </WorkCell>
+                    <WorkCell>
+                        <Id>5</Id>
+                        <Name>Max</Name>
+                        <Formula>InputRecord.UpdatedState.Max</Formula>
+                    </WorkCell>
+                </Cells>
+            </Worksheet>
+        </Map>
+        <CsvOutput Id="output" FilePath="Output1.csv"/>
+    </Steps>
+</Integration>

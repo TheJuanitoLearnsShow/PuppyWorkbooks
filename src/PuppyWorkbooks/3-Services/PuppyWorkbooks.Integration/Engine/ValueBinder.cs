@@ -17,6 +17,16 @@ public sealed class ValueBinder
 
     public static IntegrationRecord CreateStateRecord(string outputField, object? state)
     {
+        var fromDictOrJson = ConvertObjectToIntegrationRecord(state);
+        
+        return fromDictOrJson ?? new IntegrationRecord(new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+        {
+            [outputField] = state
+        });
+    }
+
+    public static IntegrationRecord? ConvertObjectToIntegrationRecord(object? state)
+    {
         if (state is IDictionary dictionary)
         {
             var values = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
@@ -31,10 +41,7 @@ public sealed class ValueBinder
             return new IntegrationRecord(values);
         }
 
-        return new IntegrationRecord(new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
-        {
-            [outputField] = state
-        });
+        return new IntegrationRecord([]);
     }
 
     public static object? ParseInitialState(string json)
@@ -46,10 +53,9 @@ public sealed class ValueBinder
 
     public static void BindRecord(WorkSheet worksheet, IntegrationRecord record)
     {
-        // InputRecord is the stable worksheet contract. Direct field bindings remain
-        // available for compatibility with existing worksheets.
+        // InputRecord is the stable worksheet contract. 
         BindValue(worksheet, "InputRecord", record.Values);
-        foreach (var pair in record.Values) BindValue(worksheet, pair.Key, pair.Value);
+        // foreach (var pair in record.Values) BindValue(worksheet, pair.Key, pair.Value); //This is legacy? Direct field bindings into formulas inside the worksheets.
     }
 
     public static void BindValue(WorkSheet worksheet, string name, object? value)
@@ -73,6 +79,7 @@ public sealed class ValueBinder
             return json.ValueKind switch
             {
                 JsonValueKind.String => JsonSerializer.Serialize(json.GetString()),
+                JsonValueKind.Number => json.GetDecimal().ToString(CultureInfo.InvariantCulture),
                 JsonValueKind.True => "true",
                 JsonValueKind.False => "false",
                 JsonValueKind.Null => "Blank()",
@@ -86,6 +93,7 @@ public sealed class ValueBinder
         if (value is IDictionary dictionary) return "{" + string.Join(",", dictionary.Keys.Cast<object>().Select(k => $"{k}: {ToFormulaLiteral(dictionary[k])}")) + "}";
         if (value is IEnumerable enumerable and not byte[])
             return "[" + string.Join(",", enumerable.Cast<object?>().Select(ToFormulaLiteral)) + "]";
+        // TODO: add case for expando object. Onvert expando object into PowerFX literal
         return Convert.ToString(value, CultureInfo.InvariantCulture) ?? "Blank()";
     }
     
@@ -148,9 +156,7 @@ public sealed class ValueBinder
             Variables = new Dictionary<string, string>(worksheet.Variables, StringComparer.OrdinalIgnoreCase)
         };
         ValueBinder.BindRecord(copy, record);
-        if (additionalBindings is not null)
-            foreach (var binding in additionalBindings)
-                ValueBinder.BindValue(copy, binding.Key, binding.Value);
+        ApplyValuesPassedFromIntegration();
         var values = await _interpreter.EvaluateCellsAsync(copy, token);
         var ordered = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
         foreach (var cell in outputCells)
@@ -162,5 +168,12 @@ public sealed class ValueBinder
         }
 
         return ordered;
+
+        void ApplyValuesPassedFromIntegration()
+        {
+            if (additionalBindings is not null)
+                foreach (var binding in additionalBindings)
+                    ValueBinder.BindValue(copy, binding.Key, binding.Value);
+        }
     }
 }

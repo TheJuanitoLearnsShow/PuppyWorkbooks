@@ -330,14 +330,15 @@ public sealed class IntegrationRunner
                         var statesForStep = reduceStates[reduce];
                         if (!statesForStep.TryGetValue(groupKey, out var currentState))
                         {
-                            currentState = ValueBinder.ParseInitialState(reduce.InitialStateJson);
+                            currentState = reduce.InitialState ?? ValueBinder.ParseInitialState(reduce.InitialStateJson);
                         }
 
                         var (reduceRecord, nextState, reduceDebug) =
                             await _reduceStepRunner.ExecuteReduceStep(reduce, record, currentState, isDebug, cancellationToken);
                         statesForStep[groupKey] = nextState;
                         IntegrationDebugger.DebugWorksheetStep(reduceDebug, rowDebug);
-                        await ProcessStepsAsync(stepIndex + 1, reduceRecord, rowDebug, sourceRecord);
+                        // if we pass record, then the future steps will not get the summary
+                        await ProcessStepsAsync(stepIndex + 1, record, rowDebug, sourceRecord);
                         break;
 
                     case SortStep sort:
@@ -522,6 +523,7 @@ public sealed class IntegrationRunner
             _ => throw new InvalidOperationException("Input provider configuration is missing or unsupported.")
         };
     }
+
 
     private string ResolveFieldOrValue(string staticValue, string fromField, IntegrationRecord? inputRecord)
     {
@@ -836,7 +838,7 @@ public sealed class IntegrationRunner
                             var branchGroupKey = GetGroupKey(reduce, branchRecord);
                             var branchStatesForStep = reduceStates[reduce];
                             if (!branchStatesForStep.TryGetValue(branchGroupKey, out var currentBranchState))
-                                currentBranchState = ValueBinder.ParseInitialState(reduce.InitialStateJson);
+                                currentBranchState = reduce.InitialState ?? ValueBinder.ParseInitialState(reduce.InitialStateJson);
                             var (reduceRecord, newState, reduceDebug) = await _reduceStepRunner.ExecuteReduceStep(reduce,
                                 branchRecord, currentBranchState, isDebug, token);
                             branchStatesForStep[branchGroupKey] = newState;

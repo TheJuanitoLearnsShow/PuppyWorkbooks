@@ -71,3 +71,7 @@ public interface IExternalDataStep : IAsyncDisposable
 {
     IAsyncEnumerable<IntegrationRecord> ReadAsync(IntegrationRecord? input = null, CancellationToken cancellationToken = default);
 }
+
+
+=================
+Add an integration step, but for sorting. That way, the final set of operations is map, filter, reduce and sort
