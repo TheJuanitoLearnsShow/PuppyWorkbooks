@@ -17,6 +17,16 @@ public sealed class ValueBinder
 
     public static IntegrationRecord CreateStateRecord(string outputField, object? state)
     {
+        var fromDictOrJson = ConvertObjectToIntegrationRecord(state);
+        
+        return fromDictOrJson ?? new IntegrationRecord(new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+        {
+            [outputField] = state
+        });
+    }
+
+    public static IntegrationRecord? ConvertObjectToIntegrationRecord(object? state)
+    {
         if (state is IDictionary dictionary)
         {
             var values = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
@@ -31,10 +41,7 @@ public sealed class ValueBinder
             return new IntegrationRecord(values);
         }
 
-        return new IntegrationRecord(new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
-        {
-            [outputField] = state
-        });
+        return new IntegrationRecord([]);
     }
 
     public static object? ParseInitialState(string json)
