@@ -5,12 +5,8 @@
         <MemoryProvider Id="source"/>
         <CsvInput Id="scenarioInput" FilePath="unused.csv">
             <MockDataSources>
-                <MockData Name="ScenarioA">Label
-                    Fallback
-                </MockData>
-                <MockData Name="ScenarioB">Label
-                    Selected
-                </MockData>
+                <MockData Name="ScenarioA">Label&#10;Fallback</MockData>
+                <MockData Name="ScenarioB">Label&#10;Selected</MockData>
             </MockDataSources>
         </CsvInput>
         <MemoryProvider Id="sink"/>

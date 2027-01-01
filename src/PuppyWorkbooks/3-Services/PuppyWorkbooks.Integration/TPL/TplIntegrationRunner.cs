@@ -20,6 +20,7 @@ public sealed class TplIntegrationRunner
     private readonly Dictionary<string, CachedOutput> _outputs = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<IAsyncDisposable> _inputsToDispose = [];
     private SecretManager? _secretManager;
+    private TplDebugCollector? _debug;
     private long _read;
     private long _written;
     private long _excluded;
@@ -42,6 +43,7 @@ public sealed class TplIntegrationRunner
         _read = _written = _excluded = 0;
         _outputs.Clear();
         _inputsToDispose.Clear();
+        _debug = _options.Debug ? new TplDebugCollector() : null;
         _secretManager = new SecretManager(definition.SecretManager);
         AssignMemoryProviderData(definition);
         AssignActionToMemoryProviders(definition);
@@ -72,6 +74,12 @@ public sealed class TplIntegrationRunner
                     var countRead = new TransformBlock<IntegrationRecord, IntegrationRecord>(record =>
                     {
                         Interlocked.Increment(ref _read);
+                        if (_debug is not null && step is InputStep)
+                        {
+                            _debug.StartRow(record);
+                            _debug.AddStep(record, CreateStepDebug(step, "IOInput", record));
+                        }
+
                         return record;
                     }, CreateBlockOptions(cancellationToken));
                     current.LinkTo(countRead, new DataflowLinkOptions { PropagateCompletion = true });
@@ -80,11 +88,16 @@ public sealed class TplIntegrationRunner
             }
 
             var finalRecords = new List<IntegrationRecord>();
-            var sink = new ActionBlock<IntegrationRecord>(record => finalRecords.Add(record),
-                CreateBlockOptions(cancellationToken));
+            var sink = new ActionBlock<IntegrationRecord>(record =>
+            {
+                finalRecords.Add(record);
+                _debug?.Complete(record);
+            }, CreateBlockOptions(cancellationToken));
             current.LinkTo(sink, new DataflowLinkOptions { PropagateCompletion = true });
-            if (!await source.SendAsync(new IntegrationRecord(new Dictionary<string, object?>()), cancellationToken)
-                    .ConfigureAwait(false))
+            var initialRecord =
+                new IntegrationRecord(new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase));
+            if (definition.Steps.Count == 0 || definition.Steps[0] is not InputStep) _debug?.StartRow(initialRecord);
+            if (!await source.SendAsync(initialRecord, cancellationToken).ConfigureAwait(false))
                 throw new InvalidOperationException("The TPL pipeline rejected its initial record.");
             source.Complete();
             await sink.Completion.ConfigureAwait(false);
@@ -93,7 +106,10 @@ public sealed class TplIntegrationRunner
             cancellationToken.ThrowIfCancellationRequested();
 
             return new IntegrationResult(_read, _written, _excluded,
-                definition.Steps.Any(step => step is ReduceStep) ? finalRecords.LastOrDefault() : null);
+                definition.Steps.Any(step => step is ReduceStep) ? finalRecords.LastOrDefault() : null)
+            {
+                DebugData = _debug?.Rows
+            };
         }
         catch (Exception exception)
         {
@@ -183,42 +199,59 @@ public sealed class TplIntegrationRunner
                     var bound = BindInputStep(input, record);
                     await using var provider = CreateExternalAdapter(bound);
                     var rows = await ExecuteProviderAsync(provider, record, cancellationToken).ConfigureAwait(false);
-                    return MergeMany(record, rows);
+                    var merged = MergeMany(record, rows).ToList();
+                    if (_debug is not null)
+                    {
+                        _debug.Propagate(record, merged);
+                        foreach (var mergedRecord in merged)
+                            _debug.AddStep(mergedRecord, CreateStepDebug(input, "IOInput", mergedRecord));
+                    }
+
+                    return merged;
                 }, cancellationToken);
             case MapStep map:
                 return CreatePerRecordBlock(async record =>
                 {
-                    var rows = await ExecuteBlockAsync(new MapStepProcessor(map).CreateBlock(_boundedCapacity,
+                    var rows = await ExecuteBlockAsync(new MapStepProcessor(map, _debug).CreateBlock(_boundedCapacity,
                         _maxDegreeOfParallelism, cancellationToken), record, cancellationToken).ConfigureAwait(false);
                     return MergeMany(record, rows);
                 }, cancellationToken);
             case FilterStep filter:
                 return CreatePerRecordBlock(async record =>
                 {
-                    var rows = await ExecuteBlockAsync(new FilterStepProcessor(filter).CreateBlock(_boundedCapacity,
+                    var rows = await ExecuteBlockAsync(new FilterStepProcessor(filter, _debug).CreateBlock(
+                        _boundedCapacity,
                         _maxDegreeOfParallelism, cancellationToken), record, cancellationToken).ConfigureAwait(false);
                     if (rows.Count == 0) Interlocked.Increment(ref _excluded);
                     return rows;
                 }, cancellationToken);
             case ReduceStep reduce:
-                return new ReduceStepProcessor(reduce).CreateBlock(_boundedCapacity, _maxDegreeOfParallelism,
+                return new ReduceStepProcessor(reduce, _debug).CreateBlock(_boundedCapacity, _maxDegreeOfParallelism,
                     cancellationToken);
             case SortStep sort:
                 if (string.IsNullOrWhiteSpace(sort.Field))
                     throw new InvalidOperationException($"Sort step '{sort.Id}' requires a field name.");
-                return new SortStepProcessor(sort).CreateBlock(_boundedCapacity, _maxDegreeOfParallelism,
+                return new SortStepProcessor(sort, _debug).CreateBlock(_boundedCapacity, _maxDegreeOfParallelism,
                     cancellationToken);
             case OutputStep output:
                 return CreatePerRecordBlock(record => WriteOutputAsync(output, record, cancellationToken),
                     cancellationToken);
             case ExternalProviderStep provider:
-                return CreatePerRecordBlock(record => ProcessExternalStepAsync(provider, record, cancellationToken),
-                    cancellationToken);
+                return CreatePerRecordBlock(async record =>
+                {
+                    _debug?.AddStep(record, CreateStepDebug(provider, record));
+                    return await ProcessExternalStepAsync(provider, record, cancellationToken).ConfigureAwait(false);
+                }, cancellationToken);
             case SwitchStep @switch:
             {
                 var reduceStates = new Dictionary<ReduceStep, Dictionary<string, object?>>();
-                return CreatePerRecordBlock(record => ProcessSwitchAsync(@switch, record, reduceStates,
-                    cancellationToken), cancellationToken);
+                return CreatePerRecordBlock(async record =>
+                {
+                    var (records, switchDebug) = await ProcessSwitchAsync(@switch, record, reduceStates,
+                        cancellationToken).ConfigureAwait(false);
+                    _debug?.AddStep(record, switchDebug);
+                    return records;
+                }, cancellationToken);
             }
             case RunIntegrationStep child:
                 return CreatePerRecordBlock(record => RunChildIntegrationAsync(child, record, definition,
@@ -257,6 +290,7 @@ public sealed class TplIntegrationRunner
     private async Task<IEnumerable<IntegrationRecord>> WriteOutputAsync(OutputStep step, IntegrationRecord record,
         CancellationToken cancellationToken)
     {
+        _debug?.AddStep(record, CreateStepDebug(step, "IOOutput", record));
         var bound = BindOutputStep(step, record);
         var mocked = ShouldUseMock(bound);
         var key = mocked ? $"mock:{bound.Id}" : OutputCacheKey(bound);
@@ -325,10 +359,13 @@ public sealed class TplIntegrationRunner
         }
     }
 
-    private async Task<IEnumerable<IntegrationRecord>> ProcessSwitchAsync(SwitchStep step, IntegrationRecord record,
-        Dictionary<ReduceStep, Dictionary<string, object?>> reduceStates, CancellationToken cancellationToken)
+    private async Task<(List<IntegrationRecord> Records, IntegrationStepDebug? Debug)> ProcessSwitchAsync(
+        SwitchStep step, IntegrationRecord record, Dictionary<ReduceStep, Dictionary<string, object?>> reduceStates,
+        CancellationToken cancellationToken)
     {
+        var isDebug = _debug is not null;
         var values = await _valueBinder.EvaluateCells(step.Worksheet, record, cancellationToken).ConfigureAwait(false);
+        var switchDebug = IntegrationDebugger.InitializeSwitchStepDebug(step, isDebug, values);
         var records = new List<IntegrationRecord> { record };
         foreach (var branch in step.Branches)
         {
@@ -336,38 +373,44 @@ public sealed class TplIntegrationRunner
                 throw new InvalidOperationException($"Switch '{step.Id}' has a branch without a WorkCell.");
             if (!values.TryGetValue(branch.WorkCell, out var value))
                 throw new InvalidOperationException($"Switch '{step.Id}' does not contain cell '{branch.WorkCell}'.");
-            if (!ValueBinder.ToBoolean(value)) continue;
+            var conditionMet = ValueBinder.ToBoolean(value);
+            var branchDebug = IntegrationDebugger.IntegrationBranchDebug(isDebug, branch, conditionMet, switchDebug);
+            if (!conditionMet) continue;
             foreach (var branchStep in branch.Steps)
             {
                 var next = new List<IntegrationRecord>();
                 foreach (var branchRecord in records)
-                    next.AddRange(await ProcessBranchStepAsync(branchStep, branchRecord, reduceStates,
+                    next.AddRange(await ProcessBranchStepAsync(branchStep, branchRecord, reduceStates, branchDebug,
                         cancellationToken).ConfigureAwait(false));
                 records = next;
             }
         }
 
-        return records;
+        return (records, switchDebug);
     }
 
     private async Task<IEnumerable<IntegrationRecord>> ProcessBranchStepAsync(IntegrationStep step,
         IntegrationRecord record, Dictionary<ReduceStep, Dictionary<string, object?>> reduceStates,
-        CancellationToken cancellationToken)
+        IntegrationBranchDebug? branchDebug, CancellationToken cancellationToken)
     {
+        var isDebug = _debug is not null;
         switch (step)
         {
             case MapStep map:
             {
-                var result = await ExecuteBlockAsync(new MapStepProcessor(map).CreateBlock(_boundedCapacity, 1,
-                    cancellationToken), record, cancellationToken).ConfigureAwait(false);
-                return MergeMany(record, result);
+                var (result, mapDebug) = await new MapStepProcessor(map).ExecuteMapStep(record, isDebug,
+                    cancellationToken).ConfigureAwait(false);
+                branchDebug?.AddStep(mapDebug);
+                return MergeMany(record, [result]).ToList();
             }
             case FilterStep filter:
             {
-                var result = await ExecuteBlockAsync(new FilterStepProcessor(filter).CreateBlock(_boundedCapacity, 1,
-                    cancellationToken), record, cancellationToken).ConfigureAwait(false);
-                if (result.Count == 0) Interlocked.Increment(ref _excluded);
-                return result;
+                var (keep, filterDebug) = await new FilterStepProcessor(filter).ExecuteFilterStep(record, isDebug,
+                    cancellationToken).ConfigureAwait(false);
+                branchDebug?.AddStep(filterDebug);
+                if (keep) return [record];
+                Interlocked.Increment(ref _excluded);
+                return [];
             }
             case ReduceStep reduce:
             {
@@ -379,15 +422,28 @@ public sealed class TplIntegrationRunner
                     : ValueBinder.FormatInputValue(group);
                 if (!states.TryGetValue(key, out var state))
                     state = reduce.InitialState ?? ValueBinder.ParseInitialState(reduce.InitialStateJson);
-                var (resultRecord, next, _) = await new ReduceStepRunner().ExecuteReduceStep(reduce, record, state,
-                    false, cancellationToken).ConfigureAwait(false);
+                var (resultRecord, next, reduceDebug) = await new ReduceStepRunner().ExecuteReduceStep(reduce, record,
+                    state, isDebug, cancellationToken).ConfigureAwait(false);
                 states[key] = next;
+                branchDebug?.AddStep(reduceDebug);
                 return [resultRecord];
             }
             case SwitchStep nested:
-                return await ProcessSwitchAsync(nested, record, reduceStates, cancellationToken).ConfigureAwait(false);
+            {
+                var (records, nestedDebug) = await ProcessSwitchAsync(nested, record, reduceStates, cancellationToken)
+                    .ConfigureAwait(false);
+                branchDebug?.AddStep(nestedDebug);
+                return records;
+            }
             case ExternalProviderStep external:
-                return await ProcessExternalStepAsync(external, record, cancellationToken).ConfigureAwait(false);
+            {
+                var records = (await ProcessExternalStepAsync(external, record, cancellationToken)
+                    .ConfigureAwait(false)).ToList();
+                if (branchDebug is not null)
+                    foreach (var providerRecord in records)
+                        branchDebug.AddStep(CreateStepDebug(external, providerRecord));
+                return records;
+            }
             case InputStep or OutputStep:
                 throw new InvalidOperationException(
                     "File input and output steps are not valid inside a switch branch.");
@@ -525,10 +581,32 @@ public sealed class TplIntegrationRunner
         return result;
     }
 
+    private static IntegrationStepDebug CreateStepDebug(IntegrationStep step, IntegrationRecord record)
+    {
+        return CreateStepDebug(step, step.GetType().Name.Replace("Step", string.Empty, StringComparison.Ordinal),
+            record);
+    }
+
+    private static IntegrationStepDebug CreateStepDebug(IntegrationStep step, string stepType,
+        IntegrationRecord record)
+    {
+        return new IntegrationStepDebug
+        {
+            Id = step.Id,
+            StepType = stepType,
+            Cells = new Dictionary<string, object?>(record.Values, StringComparer.OrdinalIgnoreCase)
+        };
+    }
+
     private IPropagatorBlock<IntegrationRecord, IntegrationRecord> CreatePerRecordBlock(
         Func<IntegrationRecord, Task<IEnumerable<IntegrationRecord>>> action, CancellationToken cancellationToken)
     {
-        return new TransformManyBlock<IntegrationRecord, IntegrationRecord>(action, new ExecutionDataflowBlockOptions
+        return new TransformManyBlock<IntegrationRecord, IntegrationRecord>(async record =>
+        {
+            var produced = (await action(record).ConfigureAwait(false)).ToList();
+            _debug?.Propagate(record, produced);
+            return produced;
+        }, new ExecutionDataflowBlockOptions
         {
             BoundedCapacity = _boundedCapacity,
             CancellationToken = cancellationToken,

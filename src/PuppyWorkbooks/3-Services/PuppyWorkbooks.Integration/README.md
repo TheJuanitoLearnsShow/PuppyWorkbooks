@@ -51,11 +51,12 @@ var definition = new IntegrationXmlSerializer().DeserializeFile("integration.xml
 var result = await new IntegrationRunner().RunAsync(definition);
 ```
 
-An independent TPL Dataflow runner is also available. It keeps records ordered, uses bounded per-step queues, and
+The CLI uses the TPL Dataflow runner. It keeps records ordered, uses bounded per-step queues, and
 executes provider, reducer, and output operations through the TPL adapters and worksheet processors. Its
 `maxDegreeOfParallelism` setting is available for processors that support parallel execution; stateful provider and
 output writes remain serialized. `IntegrationResult.DebugData` is not currently populated by this runner. Child
-integrations launched by it also use the TPL execution path, while the default runner remains unchanged:
+integrations launched by it also use the TPL execution path. The legacy `IntegrationRunner` remains available to
+library callers and is not removed:
 
 ```csharp
 var result = await new TplIntegrationRunner(boundedCapacity: 100, maxDegreeOfParallelism: 1)
