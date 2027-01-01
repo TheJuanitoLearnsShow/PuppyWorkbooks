@@ -1,10 +1,11 @@
-using System.Xml.Serialization;
+using System.Globalization;
 using System.Xml.Linq;
-using PuppyWorkbooks.Serialization;
-using PuppyWorkbooks.Integration.Models;
+using System.Xml.Serialization;
 using PuppyWorkbooks.Integration.Engine;
+using PuppyWorkbooks.Integration.Models;
 using PuppyWorkbooks.Integration.Models.Input;
 using PuppyWorkbooks.Integration.Models.Output;
+using PuppyWorkbooks.Serialization;
 
 namespace PuppyWorkbooks.Integration;
 
@@ -56,7 +57,7 @@ public sealed class IntegrationXmlSerializer
 
     public string Serialize(IntegrationDefinition definition)
     {
-        using var writer = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+        using var writer = new StringWriter(CultureInfo.InvariantCulture);
         _serializer.Serialize(writer, definition);
         return writer.ToString();
     }
@@ -204,6 +205,23 @@ public sealed class IntegrationXmlSerializer
         if (step is ExternalProviderStep providerStep)
         {
             LoadExternalMockReferences(providerStep, stepElement, baseDirectory);
+            return;
+        }
+
+        if (step is SwitchStep switchStep && stepElement is not null)
+        {
+            var branchElements = stepElement.Elements("Branch").ToList();
+            for (var index = 0; index < switchStep.Branches.Count; index++)
+            {
+                var branch = switchStep.Branches[index];
+                var branchElement = branchElements.ElementAtOrDefault(index);
+                var childElements = branchElement?.Elements().Where(element => element.Name.LocalName != "Worksheet")
+                    .ToList() ?? [];
+                for (var childIndex = 0; childIndex < branch.Steps.Count; childIndex++)
+                    LoadMockReferences(branch.Steps[childIndex], childElements.ElementAtOrDefault(childIndex),
+                        baseDirectory);
+            }
+
             return;
         }
 

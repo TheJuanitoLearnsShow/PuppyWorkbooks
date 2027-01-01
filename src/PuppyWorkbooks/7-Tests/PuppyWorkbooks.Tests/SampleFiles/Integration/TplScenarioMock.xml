@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Integration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" Name="TPL scenario mock"
+             xsi:noNamespaceSchemaLocation="../../../../3-Services/PuppyWorkbooks.Integration/Schemas/Integration.xsd">
+    <Steps>
+        <MemoryProvider Id="source"/>
+        <CsvInput Id="scenarioInput" FilePath="unused.csv">
+            <MockDataSources>
+                <MockData Name="ScenarioA">Label
+                    Fallback
+                </MockData>
+                <MockData Name="ScenarioB">Label
+                    Selected
+                </MockData>
+            </MockDataSources>
+        </CsvInput>
+        <MemoryProvider Id="sink"/>
+    </Steps>
+</Integration>
