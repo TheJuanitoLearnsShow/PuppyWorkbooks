@@ -31,11 +31,24 @@ public sealed class PartitionedAggregateBlock<
         int boundedCapacity = 1000,
         CancellationToken cancellationToken = default,
         IEqualityComparer<TKey>? comparer = null)
+        : this(keySelector, WrapSeed(seed), WrapAccumulate(accumulate),
+            ValidateMerge(merge, resultSelector), partitionCount, boundedCapacity, cancellationToken, comparer)
+    {
+    }
+
+    public PartitionedAggregateBlock(
+        Func<TInput, TKey> keySelector,
+        Func<TInput, Task<TState>> seed,
+        Func<TState, TInput, Task<TState>> accumulate,
+        Func<TKey, TState, TOutput> resultSelector,
+        int partitionCount = 0,
+        int boundedCapacity = 1000,
+        CancellationToken cancellationToken = default,
+        IEqualityComparer<TKey>? comparer = null)
     {
         ArgumentNullException.ThrowIfNull(keySelector);
         ArgumentNullException.ThrowIfNull(seed);
         ArgumentNullException.ThrowIfNull(accumulate);
-        ArgumentNullException.ThrowIfNull(merge);
         ArgumentNullException.ThrowIfNull(resultSelector);
 
         if (partitionCount == 0)
@@ -45,7 +58,7 @@ public sealed class PartitionedAggregateBlock<
             throw new ArgumentOutOfRangeException(
                 nameof(partitionCount));
 
-        if (boundedCapacity < 1)
+        if (boundedCapacity == 0 || boundedCapacity < DataflowBlockOptions.Unbounded)
             throw new ArgumentOutOfRangeException(
                 nameof(boundedCapacity));
 
@@ -66,7 +79,7 @@ public sealed class PartitionedAggregateBlock<
             _states[i] = state;
 
             _partitions[i] = new ActionBlock<TInput>(
-                item =>
+                async item =>
                 {
                     _token.ThrowIfCancellationRequested();
 
@@ -74,11 +87,11 @@ public sealed class PartitionedAggregateBlock<
 
                     if (state.TryGetValue(key, out var current))
                     {
-                        state[key] = accumulate(current, item);
+                        state[key] = await accumulate(current, item).ConfigureAwait(false);
                     }
                     else
                     {
-                        state[key] = seed(item);
+                        state[key] = await seed(item).ConfigureAwait(false);
                     }
                 },
                 new ExecutionDataflowBlockOptions
@@ -88,10 +101,6 @@ public sealed class PartitionedAggregateBlock<
                     CancellationToken = _token
                 });
         }
-
-        // ======================================
-        // ROUTER
-        // ======================================
 
         _router = new ActionBlock<TInput>(
             async item =>
@@ -122,6 +131,25 @@ public sealed class PartitionedAggregateBlock<
                 CancellationToken = _token
             });
 
+        foreach (var partition in _partitions)
+        {
+            _ = partition.Completion.ContinueWith(
+                task =>
+                {
+                    if (task.IsFaulted)
+                    {
+                        ((IDataflowBlock)_router).Fault(task.Exception!.InnerException ?? task.Exception);
+                    }
+                    else if (task.IsCanceled && !_token.IsCancellationRequested)
+                    {
+                        ((IDataflowBlock)_router).Fault(new TaskCanceledException("An aggregate partition was canceled."));
+                    }
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+        }
+
         // ======================================
         // OUTPUT
         // ======================================
@@ -137,20 +165,31 @@ public sealed class PartitionedAggregateBlock<
             _router,
             _output);
 
-        // Coordinate partition completion,
-        // global merge, and output emission.
-        _ = CompleteAggregationAsync(
-            merge,
-            resultSelector);
+        // Coordinate partition completion and output emission.
+        _ = CompleteAggregationAsync(resultSelector);
     }
 
-    // ======================================
-    // COMPLETION AND GLOBAL MERGE
-    // ======================================
+    private static Func<TInput, Task<TState>> WrapSeed(Func<TInput, TState> seed)
+    {
+        ArgumentNullException.ThrowIfNull(seed);
+        return input => Task.FromResult(seed(input));
+    }
 
-    private async Task CompleteAggregationAsync(
-        Func<TState, TState, TState> merge,
-        Func<TKey, TState, TOutput> resultSelector)
+    private static Func<TState, TInput, Task<TState>> WrapAccumulate(Func<TState, TInput, TState> accumulate)
+    {
+        ArgumentNullException.ThrowIfNull(accumulate);
+        return (state, input) => Task.FromResult(accumulate(state, input));
+    }
+
+    private static Func<TKey, TState, TOutput> ValidateMerge(
+        Func<TState, TState, TState> merge, Func<TKey, TState, TOutput> resultSelector)
+    {
+        // Equal keys always share a partition; merge remains for constructor compatibility.
+        ArgumentNullException.ThrowIfNull(merge);
+        return resultSelector;
+    }
+
+    private async Task CompleteAggregationAsync(Func<TKey, TState, TOutput> resultSelector)
     {
         try
         {
@@ -171,10 +210,8 @@ public sealed class PartitionedAggregateBlock<
             _token.ThrowIfCancellationRequested();
 
             // ==================================
-            // GLOBAL MERGE
+            // EMIT FINAL RESULTS
             // ==================================
-
-            var global = new Dictionary<TKey, TState>(_comparer);
 
             foreach (var partitionState in _states)
             {
@@ -182,42 +219,11 @@ public sealed class PartitionedAggregateBlock<
                 {
                     _token.ThrowIfCancellationRequested();
 
-                    if (global.TryGetValue(
-                            entry.Key,
-                            out var current))
-                    {
-                        global[entry.Key] = merge(
-                            current,
-                            entry.Value);
-                    }
-                    else
-                    {
-                        global[entry.Key] = entry.Value;
-                    }
-                }
-            }
+                    var result = resultSelector(entry.Key, entry.Value);
 
-            // ==================================
-            // EMIT FINAL RESULTS
-            // ==================================
-
-            foreach (var entry in global)
-            {
-                _token.ThrowIfCancellationRequested();
-
-                var result = resultSelector(
-                    entry.Key,
-                    entry.Value);
-
-                bool accepted = await _output.SendAsync(
-                    result,
-                    _token
-                ).ConfigureAwait(false);
-
-                if (!accepted)
-                {
-                    throw new InvalidOperationException(
-                        "Aggregation output rejected a result.");
+                    bool accepted = await _output.SendAsync(result, _token).ConfigureAwait(false);
+                    if (!accepted)
+                        throw new InvalidOperationException("Aggregation output rejected a result.");
                 }
             }
 
@@ -225,7 +231,6 @@ public sealed class PartitionedAggregateBlock<
         }
         catch (Exception ex)
         {
-            // Stop accepting new work and release workers.
             foreach (var partition in _partitions)
             {
                 ((IDataflowBlock)partition).Fault(ex);

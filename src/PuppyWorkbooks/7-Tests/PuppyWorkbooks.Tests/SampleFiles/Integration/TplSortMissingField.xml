@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Integration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" Name="TPL missing sort field"
+             xsi:noNamespaceSchemaLocation="../../../../3-Services/PuppyWorkbooks.Integration/Schemas/Integration.xsd">
+    <Steps>
+        <MemoryProvider Id="source"/>
+        <Sort Id="sort" Field="Missing"/>
+        <MemoryProvider Id="sink"/>
+    </Steps>
+</Integration>

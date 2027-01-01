@@ -16,9 +16,9 @@ public class ReduceStepRunner
         var values = await _valueBinder.EvaluateCells(step.Worksheet, record, token,
             new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["State"] = state });
         var stepDebug = IntegrationDebugger.InitializeReduceDebugStep(step, isDebug, values);
-        var next = values.TryGetValue(step.OutputField, out var fieldVal)
+        var next = !string.IsNullOrEmpty(step.OutputField) && values.TryGetValue(step.OutputField, out var fieldVal)
             ? fieldVal
-            : values.Values.LastOrDefault();
+            : values;
         var recordResult = ValueBinder.CreateStateRecord(step.OutputField, next);
         if (!string.IsNullOrWhiteSpace(step.GroupByField))
         {

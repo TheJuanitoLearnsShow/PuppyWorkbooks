@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Integration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" Name="TPL empty input"
+             xsi:noNamespaceSchemaLocation="../../../../3-Services/PuppyWorkbooks.Integration/Schemas/Integration.xsd">
+    <Steps>
+        <CsvInput Id="source" FilePath="__INPUT_PATH__"/>
+    </Steps>
+</Integration>

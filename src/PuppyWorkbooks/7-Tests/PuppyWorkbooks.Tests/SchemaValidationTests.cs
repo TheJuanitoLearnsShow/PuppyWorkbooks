@@ -55,6 +55,15 @@ public sealed class SchemaValidationTests
     [InlineData("Switch.xml")]
     [InlineData("TestIntegration.xml")]
     [InlineData("TestIntegrationWithFileReferences.xml")]
+    [InlineData("TplCsvPipeline.xml")]
+    [InlineData("TplEmptyInput.xml")]
+    [InlineData("TplGroupedReduce.xml")]
+    [InlineData("TplRunIntegrationChild.xml")]
+    [InlineData("TplRunIntegrationParent.xml")]
+    [InlineData("TplScenarioMock.xml")]
+    [InlineData("TplSortMissingField.xml")]
+    [InlineData("TplSwitchFanOut.xml")]
+    [InlineData("TplSwitchReduce.xml")]
     [InlineData("UnifiedProvider.xml")]
     public void IntegrationSchema_ValidatesAllIntegrationSamples(string fileName)
     {

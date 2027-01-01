@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Integration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" Name="TPL CSV pipeline"
+             xsi:noNamespaceSchemaLocation="../../../../3-Services/PuppyWorkbooks.Integration/Schemas/Integration.xsd">
+    <Steps>
+        <CsvInput Id="source" FilePath="__INPUT_PATH__"/>
+        <Map Id="map">
+            <Worksheet>
+                <Name>Map</Name>
+                <Cells>
+                    <WorkCell>
+                        <Id>1</Id>
+                        <Name>Name</Name>
+                        <Formula>InputRecord.Name</Formula>
+                        <Comments/>
+                    </WorkCell>
+                    <WorkCell>
+                        <Id>2</Id>
+                        <Name>Rank</Name>
+                        <Formula>Value(InputRecord.Rank)</Formula>
+                        <Comments/>
+                    </WorkCell>
+                </Cells>
+            </Worksheet>
+        </Map>
+        <Filter Id="filter">
+            <Worksheet>
+                <Name>Filter</Name>
+                <Cells>
+                    <WorkCell>
+                        <Id>1</Id>
+                        <Name>Keep</Name>
+                        <Formula>Value(InputRecord.Rank) &gt; 0</Formula>
+                        <Comments/>
+                    </WorkCell>
+                </Cells>
+            </Worksheet>
+        </Filter>
+        <Sort Id="sort" Field="Rank" Descending="true"/>
+        <CsvOutput Id="sink" FilePath="__OUTPUT_PATH__"/>
+    </Steps>
+</Integration>

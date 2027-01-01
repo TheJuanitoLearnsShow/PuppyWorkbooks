@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Integration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" Name="TPL switch reduce"
+             xsi:noNamespaceSchemaLocation="../../../../3-Services/PuppyWorkbooks.Integration/Schemas/Integration.xsd">
+    <Steps>
+        <MemoryProvider Id="source"/>
+        <Switch Id="switch">
+            <Worksheet>
+                <Name>Switch</Name>
+                <Cells>
+                    <WorkCell>
+                        <Id>1</Id>
+                        <Name>Apply</Name>
+                        <Formula>InputRecord.Amount &gt; 0</Formula>
+                        <Comments/>
+                    </WorkCell>
+                </Cells>
+            </Worksheet>
+            <Branch WorkCell="Apply">
+                <Reduce Id="reduce" GroupByField="Category" OutputField="Total">
+                    <InitialStateJson>0</InitialStateJson>
+                    <Worksheet>
+                        <Name>Reduce</Name>
+                        <Cells>
+                            <WorkCell>
+                                <Id>1</Id>
+                                <Name>Total</Name>
+                                <Formula>State + Value(InputRecord.Amount)</Formula>
+                                <Comments/>
+                            </WorkCell>
+                        </Cells>
+                    </Worksheet>
+                </Reduce>
+            </Branch>
+        </Switch>
+        <MemoryProvider Id="sink"/>
+    </Steps>
+</Integration>

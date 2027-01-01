@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Integration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" Name="TPL switch fan-out"
+             xsi:noNamespaceSchemaLocation="../../../../3-Services/PuppyWorkbooks.Integration/Schemas/Integration.xsd">
+    <Steps>
+        <MemoryProvider Id="source"/>
+        <Switch Id="switch">
+            <Worksheet>
+                <Name>Switch</Name>
+                <Cells>
+                    <WorkCell>
+                        <Id>1</Id>
+                        <Name>Condition</Name>
+                        <Formula>InputRecord.Value &gt; 10</Formula>
+                        <Comments/>
+                    </WorkCell>
+                </Cells>
+            </Worksheet>
+            <Branch WorkCell="Condition">
+                <SqlProvider Id="branchProvider">
+                    <MockDataSources>
+                        <MockData Name="Default">Result
+                            High
+                            Higher
+                        </MockData>
+                    </MockDataSources>
+                    <Query>SELECT 1</Query>
+                </SqlProvider>
+            </Branch>
+        </Switch>
+        <MemoryProvider Id="sink"/>
+    </Steps>
+</Integration>

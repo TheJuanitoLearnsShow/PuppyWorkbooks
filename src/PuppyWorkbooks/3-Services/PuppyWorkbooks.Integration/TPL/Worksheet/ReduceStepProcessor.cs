@@ -1,12 +1,13 @@
 ﻿using System.Threading.Tasks.Dataflow;
 using PuppyWorkbooks.Integration.Engine;
+using PuppyWorkbooks.Integration.Engine.WorksheetSteps;
 using PuppyWorkbooks.Integration.Models;
 
 namespace PuppyWorkbooks.Integration.TPL.Worksheet;
 
 public sealed class ReduceStepProcessor
-{   
-    private readonly ValueBinder _valueBinder = new ValueBinder();
+{
+    private readonly ReduceStepRunner _reduceStepRunner = new();
     private readonly ReduceStep _stepDefinition;
 
     public ReduceStepProcessor(ReduceStep stepDefinition)
@@ -21,67 +22,45 @@ public sealed class ReduceStepProcessor
         int maxDegreeOfParallelism,
         CancellationToken cancellationToken)
     {
-        var initialStateNet = _stepDefinition.InitialState ?? ValueBinder.ParseInitialState(_stepDefinition.InitialStateJson)
-        
-        var initialState = ValueBinder.ConvertObjectToIntegrationRecord(initialStateNet);
+        ArgumentOutOfRangeException.ThrowIfZero(maxDegreeOfParallelism);
+        if (maxDegreeOfParallelism < DataflowBlockOptions.Unbounded)
+            throw new ArgumentOutOfRangeException(nameof(maxDegreeOfParallelism));
+
+        var initialState = _stepDefinition.InitialState ??
+                           ValueBinder.ParseInitialState(_stepDefinition.InitialStateJson);
+        var partitionCount = maxDegreeOfParallelism == DataflowBlockOptions.Unbounded
+            ? Environment.ProcessorCount
+            : maxDegreeOfParallelism;
+
         return new PartitionedAggregateBlock<
             IntegrationRecord,
             string,
-            object?,
+            ReduceState,
             IntegrationRecord>(
-
-            // Grouping key
-            keySelector: inputRecord => _stepDefinition.GroupByField != null ? inputRecord.GetValueAsString(_stepDefinition.GroupByField) : "NoKeys",
-            
-            
-            // Initial state
-            seed: inputRecord => initialState,
-
-            // Update local aggregate
-            accumulate: (current, sale) =>
-                current with
-                {
-                    Count = current.Count + 1,
-                    Total = current.Total + sale.Amount
-                },
-
-            // Merge partial aggregates
-            merge: (left, right) =>
-                new SalesAggregate(
-                    Count: left.Count + right.Count,
-                    Total: left.Total + right.Total
-                ),
-
-            // Generate final output
-            resultSelector: (category, state) =>
-                new SalesSummary(
-                    Category: category,
-                    Count: state.Count,
-                    Total: state.Total),
-
-            partitionCount: Environment.ProcessorCount,
-
-            boundedCapacity: 1000,
-
-            cancellationToken: cts.Token,
-
+            keySelector: inputRecord => string.IsNullOrWhiteSpace(_stepDefinition.GroupByField)
+                ? string.Empty
+                : inputRecord.Values.TryGetValue(_stepDefinition.GroupByField, out var groupValue)
+                    ? ValueBinder.FormatInputValue(groupValue)
+                    : string.Empty,
+            seed: async inputRecord =>
+            {
+                var (resultRecord, state, _) = await _reduceStepRunner.ExecuteReduceStep(
+                    _stepDefinition, inputRecord, initialState, false, cancellationToken).ConfigureAwait(false);
+                return new ReduceState(state, resultRecord);
+            },
+            accumulate: async (current, inputRecord) =>
+            {
+                var (resultRecord, state, _) = await _reduceStepRunner.ExecuteReduceStep(
+                    _stepDefinition, inputRecord, current.State, false, cancellationToken).ConfigureAwait(false);
+                return new ReduceState(state, resultRecord);
+            },
+            resultSelector: (_, state) => state.Record,
+            partitionCount: partitionCount,
+            boundedCapacity: boundedCapacity,
+            cancellationToken: cancellationToken,
             comparer: StringComparer.OrdinalIgnoreCase
-        );
+        ).Block;
     }
 
-    public async Task<IntegrationRecord> ExecuteMapStep(
-        IntegrationRecord inputRecord,
-        CancellationToken token)
-    {
-        var values = await _valueBinder.EvaluateCells(_stepDefinition.Worksheet, inputRecord, token);
-        // var stepDebug = isDebug
-        //     ? new IntegrationStepDebug
-        //     {
-        //         Id = _stepDefinition.Id,
-        //         StepType = "Map",
-        //         Cells = values
-        //     }
-        //     : null;
-        return new IntegrationRecord(values);
-    }
+    private sealed record ReduceState(object? State, IntegrationRecord Record);
 }
