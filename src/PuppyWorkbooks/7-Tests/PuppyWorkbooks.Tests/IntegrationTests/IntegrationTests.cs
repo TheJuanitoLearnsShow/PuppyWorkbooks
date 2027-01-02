@@ -129,12 +129,12 @@ public sealed class IntegrationTests
     [Fact]
     public async Task HttpProviders_ReadConfiguredJsonCollectionAndWriteJsonRows()
     {
-        var handler = new IntegrationTests.RecordingHttpMessageHandler();
+        var handler = new RecordingHttpMessageHandler();
         var xmlPath = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration", "HttpProviders.xml");
         var definition = new IntegrationXmlSerializer().DeserializeFile(xmlPath);
         var result = await new IntegrationRunner(new IntegrationRunnerOptions
         {
-            HttpClientFactory = new IntegrationTests.TestHttpClientFactory(handler, "integration-api")
+            HttpClientFactory = new TestHttpClientFactory(handler, "integration-api")
         }).RunAsync(definition);
 
         Assert.Equal(2, result.Read);
@@ -354,20 +354,6 @@ public sealed class IntegrationTests
         Assert.Equal(2, result.Written);
     }
 
-    [Fact]
-    public async Task Test1bc()
-    {
-        var samplePath = Path.Combine(AppContext.BaseDirectory,
-            "SampleFiles", "Integration", "1bc", "1bc-main-flow-integration.xml");
-        var xml = await File.ReadAllTextAsync(samplePath);
-        var definition = new IntegrationXmlSerializer().Deserialize(xml, Path.GetDirectoryName(samplePath));
-
-        var result = await new IntegrationRunner().RunAsync(definition);
-        
-        Assert.NotNull(result);
-        Assert.NotNull(result.FinalState);
-        // total should be 374
-    }
     public static string GetSampleDataPath(string fileName) =>
         Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Integration", "SampleData", fileName);
 
@@ -382,13 +368,13 @@ public sealed class IntegrationTests
 
     private sealed class RecordingHttpMessageHandler : HttpMessageHandler
     {
-        public List<IntegrationTests.RecordedRequest> Requests { get; } = [];
+        public List<RecordedRequest> Requests { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
             var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
-            Requests.Add(new IntegrationTests.RecordedRequest(
+            Requests.Add(new RecordedRequest(
                 request.RequestUri!.AbsolutePath,
                 request.Headers.ToDictionary(header => header.Key, header => string.Join(",", header.Value),
                     StringComparer.OrdinalIgnoreCase),

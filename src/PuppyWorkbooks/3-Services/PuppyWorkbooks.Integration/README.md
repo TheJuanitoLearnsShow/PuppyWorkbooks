@@ -51,11 +51,12 @@ var definition = new IntegrationXmlSerializer().DeserializeFile("integration.xml
 var result = await new IntegrationRunner().RunAsync(definition);
 ```
 
-An independent TPL Dataflow runner is also available. It keeps records ordered, uses bounded per-step queues, and
+The CLI uses the TPL Dataflow runner. It keeps records ordered, uses bounded per-step queues, and
 executes provider, reducer, and output operations through the TPL adapters and worksheet processors. Its
 `maxDegreeOfParallelism` setting is available for processors that support parallel execution; stateful provider and
 output writes remain serialized. `IntegrationResult.DebugData` is not currently populated by this runner. Child
-integrations launched by it also use the TPL execution path, while the default runner remains unchanged:
+integrations launched by it also use the TPL execution path. The legacy `IntegrationRunner` remains available to
+library callers and is not removed:
 
 ```csharp
 var result = await new TplIntegrationRunner(boundedCapacity: 100, maxDegreeOfParallelism: 1)
@@ -123,8 +124,9 @@ property traversal plus array indexes and wildcards, such as `$.data.items[*]`.
 Map, filter, and reduce worksheets receive the current record as the Power Fx record
 variable `InputRecord`, so fields can be referenced as `InputRecord.CustomerId`.
 Direct input-column variables are also supplied for compatibility. Every formula cell in a map
-becomes a field in the output record, keyed by the cell name. `OutputField` is retained for
-XML compatibility but is no longer needed by map execution.
+becomes a field in the output record, keyed by the cell name; the output contains only those
+mapped fields. `OutputField` is retained for XML compatibility but is no longer needed by map
+execution.
 Filters keep records when their final value is `true`. Reduce worksheets receive `State`
 and the current record, and their final value becomes the configured state field. When
 `GroupByField` is specified on a reduce step, reduction maintains a separate

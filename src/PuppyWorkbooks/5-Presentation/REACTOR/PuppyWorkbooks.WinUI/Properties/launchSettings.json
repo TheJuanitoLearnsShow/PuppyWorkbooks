@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "PuppyWorkbooks.WinUI (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "PuppyWorkbooks.WinUI (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using PuppyWorkbooks.Integration;
 using PuppyWorkbooks.Integration.Engine;
 using PuppyWorkbooks.Integration.Models;
+using PuppyWorkbooks.Integration.TPL;
 
 namespace PuppyWorkbooks.CLI;
 
@@ -34,7 +35,7 @@ public class PuppyIntegrationWorker
             var definition = _integrationSerializer.DeserializeFile(path);
             var inputValues = InputDataProvider.LoadInputValuesAsJson(_settings);
 
-            var runner = new IntegrationRunner(new IntegrationRunnerOptions
+            var runner = new TplIntegrationRunner(new IntegrationRunnerOptions
             {
                 Debug = isDebug,
                 UseMockDataForSteps = mockSteps ?? string.Empty,

@@ -18,10 +18,7 @@
             <Branch WorkCell="Condition">
                 <SqlProvider Id="branchProvider">
                     <MockDataSources>
-                        <MockData Name="Default">Result
-                            High
-                            Higher
-                        </MockData>
+                        <MockData Name="Default">Result&#10;High&#10;Higher</MockData>
                     </MockDataSources>
                     <Query>SELECT 1</Query>
                 </SqlProvider>

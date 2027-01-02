@@ -1,4 +1,5 @@
 ﻿using System.Threading.Tasks.Dataflow;
+using PuppyWorkbooks.Integration.Engine;
 using PuppyWorkbooks.Integration.Engine.WorksheetSteps;
 using PuppyWorkbooks.Integration.Models;
 
@@ -8,12 +9,14 @@ public sealed class SortStepProcessor
 {
     private readonly SortStepRunner _sortStepRunner = new();
     private readonly SortStep _stepDefinition;
+    private readonly TplDebugCollector? _debugCollector;
 
-    public SortStepProcessor(SortStep stepDefinition)
+    public SortStepProcessor(SortStep stepDefinition, TplDebugCollector? debugCollector = null)
     {
         ArgumentNullException.ThrowIfNull(stepDefinition);
 
         _stepDefinition = stepDefinition;
+        _debugCollector = debugCollector;
     }
 
     public IPropagatorBlock<IntegrationRecord, IntegrationRecord> CreateBlock(
@@ -63,6 +66,8 @@ public sealed class SortStepProcessor
             foreach (var pending in _sortStepRunner.ExecuteSortStep(_stepDefinition, records))
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                _debugCollector?.AddStep(pending.Record,
+                    IntegrationDebugger.InitializeSortDebugStep(_stepDefinition, true, pending.Record));
                 if (!await output.SendAsync(pending.Record, cancellationToken).ConfigureAwait(false))
                     throw new InvalidOperationException("Sort output rejected a record.");
             }
