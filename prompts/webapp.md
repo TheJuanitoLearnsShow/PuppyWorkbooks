@@ -8,7 +8,7 @@ For editing Worksheets:
 - the app allows saving the viewmodel to xml via a button. It also allows opening and existing xml file. Each WorkSheet has its own name, editable from the app
 
 
-- toolbar UI in page also has a button to run all the WorkCell or all up to the selected WorkCell. the code to run would be the same code that teh CLI (src/PuppyWorkbooks/5-Presentation/CLI/PuppyWorkbooks.CLI/PuppyWorkbooks.CLI.csproj) uses to run worksheets. Allow the same option that the CLI has for running worksheets.
+- toolbar UI in page also has a button to run all the WorkCell or all up to the selected WorkCell. the code to run would be the same code that the CLI (src/PuppyWorkbooks/5-Presentation/CLI/PuppyWorkbooks.CLI/PuppyWorkbooks.CLI.csproj) uses to run worksheets. Allow the same option that the CLI has for running worksheets.
 
 - follow the most visually appealing fluent design techniques. For desktop or tablet: List of celss to the left and edit form to the right to be separated by splitter. In mobile, allow the form to expand the whole screen with a cancel or save button to go back to the list.
 

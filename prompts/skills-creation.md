@@ -124,3 +124,10 @@ Create agent skills file to help models and agents generate this type of xml fil
 ```
 
 the skill can call the PuppyWorkbooks.CLI.exe and pass the file path to a worksheet to validate the Worksheet runs. It could also pass the file path to an integration xml file, but that would run the integration 
+
+
+============
+Using the knowledge you have from this repo, create an agent skills file to help models and agents generate this type of xml file (schema below). The file represents and integration thatcan have any of the steps types listed in the XSD. Keep in mind, the xsd describe the integration steps implemented in the c# code, so it is ok to reference those. The consumer of the skills will NOT have access to the repo, only the xsd file (ideally, the xsds would would be part of the skills folder). You can assume the PuppyWorkbooks.CLI.exe will be in the PATH of the consumer of the skills. Thus, you can list in the skills that PuppyWorkbooks.CLI.exe can be called to debug, run and report on integration files, including mock runs.
+
+- make sure to imention the mock capability of integrations and worksheets.
+- have the skills file help with both worksheets and integrations xml file generation.

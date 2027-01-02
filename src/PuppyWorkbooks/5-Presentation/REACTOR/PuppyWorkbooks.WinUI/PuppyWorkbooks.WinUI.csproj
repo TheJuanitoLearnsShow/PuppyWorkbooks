@@ -68,6 +68,10 @@
         <PackageReference Include="Microsoft.UI.Reactor.Devtools" Version="0.1.0-preview.17"/>
         <RuntimeHostConfigurationOption Include="Reactor.DevtoolsSupport" Value="true" Trim="true"/>
     </ItemGroup>
+    <ItemGroup>
+      <ProjectReference Include="..\..\..\3-Services\PuppyWorkbooks.Integration\PuppyWorkbooks.Integration.csproj" />
+      <ProjectReference Include="..\..\..\3-Services\PuppyWorkbooks\PuppyWorkbooks.csproj" />
+    </ItemGroup>
 
     <!--
       Defining the "HasPackageAndPublishMenuAddedByProject" property here allows the Solution
