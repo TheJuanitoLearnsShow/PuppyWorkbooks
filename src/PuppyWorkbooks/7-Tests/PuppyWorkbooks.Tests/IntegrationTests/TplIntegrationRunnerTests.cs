@@ -209,6 +209,38 @@ public sealed class TplIntegrationRunnerTests
     }
 
     [Fact]
+    public async Task TplRunnerMapEmitsOnlyMappedFields()
+    {
+        var output = new List<IntegrationRecord>();
+        var definition = new IntegrationXmlSerializer().Deserialize("""
+                                                                    <Integration Name="MapOutput">
+                                                                      <Steps>
+                                                                        <MemoryProvider Id="source" />
+                                                                        <Map Id="map">
+                                                                          <Worksheet>
+                                                                            <Cells>
+                                                                              <WorkCell><Id>1</Id><Name>Mapped</Name><Formula>InputRecord.Value</Formula></WorkCell>
+                                                                            </Cells>
+                                                                          </Worksheet>
+                                                                        </Map>
+                                                                        <MemoryProvider Id="sink" />
+                                                                      </Steps>
+                                                                    </Integration>
+                                                                    """);
+
+        await new TplIntegrationRunner(new IntegrationRunnerOptions
+        {
+            InputData = "[{\"Value\":\"mapped value\",\"Previous\":\"stale value\"}]",
+            Action = output.Add
+        }, 1).RunAsync(definition);
+
+        var record = Assert.Single(output);
+        Assert.Equal("mapped value", record["Mapped"]);
+        Assert.False(record.Values.ContainsKey("Value"));
+        Assert.False(record.Values.ContainsKey("Previous"));
+    }
+
+    [Fact]
     public async Task TplRunnerRunsChildIntegrationUsingTplPipeline()
     {
         var definition = LoadSample("TplRunIntegrationParent.xml");
@@ -264,6 +296,20 @@ public sealed class TplIntegrationRunnerTests
         }
     }
 
+    [Fact]
+    public async Task Test1bc()
+    {
+        var samplePath = Path.Combine(AppContext.BaseDirectory,
+            "SampleFiles", "Integration", "1bc", "1bc-main-flow-integration.xml");
+        var xml = await File.ReadAllTextAsync(samplePath);
+        var definition = new IntegrationXmlSerializer().Deserialize(xml, Path.GetDirectoryName(samplePath));
+
+        var result = await new TplIntegrationRunner().RunAsync(definition);
+
+        Assert.NotNull(result);
+        Assert.NotNull(result.FinalState);
+        // total should be 374
+    }
     private static IntegrationDefinition LoadSample(string fileName)
     {
         return new IntegrationXmlSerializer().DeserializeFile(GetSamplePath(fileName));

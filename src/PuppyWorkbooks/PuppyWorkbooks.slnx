@@ -10,7 +10,12 @@
   <Folder Name="/5-Presentation/CLI/">
     <Project Path="5-Presentation/CLI/PuppyWorkbooks.CLI/PuppyWorkbooks.CLI.csproj" />
   </Folder>
-  <Folder Name="/5-Presentation/REACTOR/" />
+  <Folder Name="/5-Presentation/REACTOR/">
+    <Project Path="5-Presentation/REACTOR/PuppyWorkbooks.WinUI/PuppyWorkbooks.WinUI.csproj" Type="Common C#">
+      <Platform Project="x86"/>
+      <Deploy/>
+    </Project>
+  </Folder>
   <Folder Name="/5-Presentation/UNO/" />
   <Folder Name="/5-Presentation/Web/">
     <Project Path="5-Presentation/Web/PuppyWorkbooksWebApp/PuppyWorkbooksWebApp.csproj" />

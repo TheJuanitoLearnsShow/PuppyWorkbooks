@@ -214,7 +214,8 @@ public sealed class TplIntegrationRunner
                 {
                     var rows = await ExecuteBlockAsync(new MapStepProcessor(map, _debug).CreateBlock(_boundedCapacity,
                         _maxDegreeOfParallelism, cancellationToken), record, cancellationToken).ConfigureAwait(false);
-                    return MergeMany(record, rows);
+                    return [record];
+                    // return MergeMany(record, rows);
                 }, cancellationToken);
             case FilterStep filter:
                 return CreatePerRecordBlock(async record =>
@@ -401,7 +402,7 @@ public sealed class TplIntegrationRunner
                 var (result, mapDebug) = await new MapStepProcessor(map).ExecuteMapStep(record, isDebug,
                     cancellationToken).ConfigureAwait(false);
                 branchDebug?.AddStep(mapDebug);
-                return MergeMany(record, [result]).ToList();
+                return [result];
             }
             case FilterStep filter:
             {

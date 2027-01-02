@@ -22,17 +22,43 @@
     </Variables>
 
     <Cells>
+
         <WorkCell>
             <Id>1</Id>
-            <Name>UpdatedState</Name>
+            <Name>Name</Name>
+            <Formula>InputRecord.StationName</Formula>
+        </WorkCell>
+        <WorkCell>
+            <Id>2</Id>
+            <Name>Min</Name>
             <Formula>
                 <![CDATA[
-            {
-                Min: If(InputRecord.Temperature < State.Min, InputRecord.Temperature, State.Min),
-                Sum: InputRecord.Temperature + State.Sum, 
-                Cnt: 1 + State.Cnt, 
-                Max: If(InputRecord.Temperature > State.Max, InputRecord.Temperature, State.Max)
-                }
+                
+                If(IsBlank(State.Min) || InputRecord.Temperature < State.Min, InputRecord.Temperature, State.Min)
+            ]]></Formula>
+        </WorkCell>
+        <WorkCell>
+            <Id>3</Id>
+            <Name>Sum</Name>
+            <Formula>
+                <![CDATA[
+                InputRecord.Temperature + State.Sum
+            ]]></Formula>
+        </WorkCell>
+        <WorkCell>
+            <Id>4</Id>
+            <Name>Cnt</Name>
+            <Formula>
+                <![CDATA[
+                1 + State.Cnt
+            ]]></Formula>
+        </WorkCell>
+        <WorkCell>
+            <Id>5</Id>
+            <Name>Max</Name>
+            <Formula>
+                <![CDATA[
+                If(IsBlank(State.Max) || InputRecord.Temperature > State.Max, InputRecord.Temperature, State.Max)
             ]]></Formula>
         </WorkCell>
     </Cells>

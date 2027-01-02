@@ -12,10 +12,10 @@
         <Map Id="prepare-station-name">
             <Worksheet FilePath="worksheets/prepare-station-name.worksheet.xml"/>
         </Map>
-        <Reduce Id="station-temperature-summary" GroupByField="StationName" OutputField="UpdatedState">
+        <Reduce Id="station-temperature-summary" GroupByField="StationName">
             <!-- TODO: have the c# side allow a powerfx expression in addition to json. Just like the worksheet allows a powerfx for the initla var value-->
             <InitialStateJson><![CDATA[
-            {"Min": 0.0,"Sum": 0.0, "Cnt": 0, "Max": 0.0}
+            {"Min": null,"Sum": 0.0, "Cnt": 0, "Max": null}
             ]]></InitialStateJson>
 <!--            <InitialState><![CDATA[-->
 <!--            {Min: 0.0,Sum: 0.0, Cnt: 0, Max: 0.0}-->
@@ -32,19 +32,19 @@
                         <Formula>Substitute(Substitute(InputRecord.StationName, Char(92), &quot;&quot;), &quot;u0027&quot;, &quot;'&quot;)</Formula>
                     </WorkCell>
                     <WorkCell>
-                        <Id>3</Id>
+                        <Id>2</Id>
                         <Name>Min</Name>
-                        <Formula>InputRecord.UpdatedState.Min</Formula>
+                        <Formula>InputRecord.Min</Formula>
+                    </WorkCell>
+                    <WorkCell>
+                        <Id>3</Id>
+                        <Name>Mean</Name>
+                        <Formula>InputRecord.Sum / InputRecord.Cnt</Formula>
                     </WorkCell>
                     <WorkCell>
                         <Id>4</Id>
-                        <Name>Mean</Name>
-                        <Formula>InputRecord.UpdatedState.Sum / InputRecord.UpdatedState.Cnt</Formula>
-                    </WorkCell>
-                    <WorkCell>
-                        <Id>5</Id>
                         <Name>Max</Name>
-                        <Formula>InputRecord.UpdatedState.Max</Formula>
+                        <Formula>InputRecord.Max</Formula>
                     </WorkCell>
                 </Cells>
             </Worksheet>

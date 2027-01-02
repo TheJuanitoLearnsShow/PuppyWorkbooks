@@ -124,8 +124,9 @@ property traversal plus array indexes and wildcards, such as `$.data.items[*]`.
 Map, filter, and reduce worksheets receive the current record as the Power Fx record
 variable `InputRecord`, so fields can be referenced as `InputRecord.CustomerId`.
 Direct input-column variables are also supplied for compatibility. Every formula cell in a map
-becomes a field in the output record, keyed by the cell name. `OutputField` is retained for
-XML compatibility but is no longer needed by map execution.
+becomes a field in the output record, keyed by the cell name; the output contains only those
+mapped fields. `OutputField` is retained for XML compatibility but is no longer needed by map
+execution.
 Filters keep records when their final value is `true`. Reduce worksheets receive `State`
 and the current record, and their final value becomes the configured state field. When
 `GroupByField` is specified on a reduce step, reduction maintains a separate
