@@ -69,22 +69,20 @@ public sealed class TplIntegrationRunner
                     current = stepBlock;
                 }
 
-                if (index == 0)
+                if (index != 0) continue;
+                var countRead = new TransformBlock<IntegrationRecord, IntegrationRecord>(record =>
                 {
-                    var countRead = new TransformBlock<IntegrationRecord, IntegrationRecord>(record =>
+                    Interlocked.Increment(ref _read);
+                    if (_debug is not null && step is InputStep)
                     {
-                        Interlocked.Increment(ref _read);
-                        if (_debug is not null && step is InputStep)
-                        {
-                            _debug.StartRow(record);
-                            _debug.AddStep(record, CreateStepDebug(step, "IOInput", record));
-                        }
+                        _debug.StartRow(record);
+                        _debug.AddStep(record, CreateStepDebug(step, "IOInput", record));
+                    }
 
-                        return record;
-                    }, CreateBlockOptions(cancellationToken));
-                    current.LinkTo(countRead, new DataflowLinkOptions { PropagateCompletion = true });
-                    current = countRead;
-                }
+                    return record;
+                }, CreateBlockOptions(cancellationToken));
+                current.LinkTo(countRead, new DataflowLinkOptions { PropagateCompletion = true });
+                current = countRead;
             }
 
             var finalRecords = new List<IntegrationRecord>();
@@ -214,7 +212,7 @@ public sealed class TplIntegrationRunner
                 {
                     var rows = await ExecuteBlockAsync(new MapStepProcessor(map, _debug).CreateBlock(_boundedCapacity,
                         _maxDegreeOfParallelism, cancellationToken), record, cancellationToken).ConfigureAwait(false);
-                    return [record];
+                    return rows;
                     // return MergeMany(record, rows);
                 }, cancellationToken);
             case FilterStep filter:
@@ -399,10 +397,10 @@ public sealed class TplIntegrationRunner
         {
             case MapStep map:
             {
-                var (result, mapDebug) = await new MapStepProcessor(map).ExecuteMapStep(record, isDebug,
+                var (mappedRow, mapDebug) = await new MapStepProcessor(map).ExecuteMapStep(record, isDebug,
                     cancellationToken).ConfigureAwait(false);
                 branchDebug?.AddStep(mapDebug);
-                return [result];
+                return [mappedRow];
             }
             case FilterStep filter:
             {
